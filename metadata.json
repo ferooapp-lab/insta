@@ -1,0 +1,6 @@
+{
+  "name": "TakipAnaliz",
+  "description": "Gömülü Instagram Takip Etmeyenler v2.5.2 canlı tarayıcısı, ZIP/JSON çevrimdışı analiz aracı ve JS SHA-256 doğrulayıcı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

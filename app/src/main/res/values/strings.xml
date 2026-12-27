@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">TakipAnaliz</string>
+    <string name="nav_live">Canlı Tara</string>
+    <string name="nav_analyze">Dosya</string>
+    <string name="nav_script">Script</string>
+    <string name="nav_history">Geçmiş</string>
+    <string name="hero_content_desc">Takipçi bağlantı analizi görseli</string>
+    <string name="action_import_export">Instagram ZIP / JSON İçe Aktar</string>
+    <string name="action_open_script_lab">JS Tek Satır Aracına Git</string>
+    <string name="notice_attached_file_title">Takip Etmeyenler v2.5.2 Hazır</string>
+    <string name="notice_attached_file_body">Eklediğiniz instagram-unfollower v2.5.2 betiği uygulamaya gömüldü. \"Canlı Tara\" sekmesinden doğrudan Instagram oturumunuzla taramayı çalıştırabilir ya da burada resmi ZIP/JSON dışa aktarma dosyanızı çevrimdışı analiz edebilirsiniz.</string>
+    <string name="stat_unfollowers">Takip Etmeyen</string>
+    <string name="stat_fans">Hayranlar</string>
+    <string name="stat_mutuals">Karşılıklı</string>
+    <string name="stat_followers">Takipçi</string>
+    <string name="stat_following">Takip Edilen</string>
+    <string name="stat_whitelist">Beyaz Liste</string>
+    <string name="search_hint">Kullanıcı adı ara…</string>
+    <string name="empty_filtered_title">Sonuç bulunamadı</string>
+    <string name="empty_filtered_body">Arama veya filtre ölçütlerini değiştirip tekrar deneyin.</string>
+    <string name="export_csv">CSV Paylaş</string>
+    <string name="open_instagram">Instagram profilini aç</string>
+    <string name="toggle_whitelist">Beyaz liste durumunu değiştir</string>
+    <string name="privacy_badge">Çevrimdışı Analiz · Yerel İşleme</string>
+    <string name="privacy_badge_live">Doğrudan Instagram Web Oturumu · Şifre Saklanmaz</string>
+    <string name="live_panel_launch">Paneli Aç</string>
+    <string name="live_session_ready">Oturum Açık</string>
+    <string name="live_session_waiting">Giriş Yapın</string>
+</resources>
