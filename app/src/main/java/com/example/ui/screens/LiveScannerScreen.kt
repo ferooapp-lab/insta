@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Refresh
@@ -96,13 +97,14 @@ private class TakipWebBridge(
     private val webViewRef: () -> WebView?,
     private val onCopied: (String) -> Unit,
     private val onSaveLiveScan: (String) -> Unit,
-    private val onAutomationEvent: (String) -> Unit
+    private val onAutomationEvent: (String) -> Unit,
+    private val onMediaDetected: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun isTrustedOrigin(): Boolean {
         val currentHost = webViewRef()?.url?.let { runCatching { Uri.parse(it).host?.lowercase(Locale.ROOT) }.getOrNull() }
-        return currentHost == "www.instagram.com"
+        return currentHost == "www.instagram.com" || currentHost == "instagram.com" || currentHost == "m.instagram.com"
     }
 
     @JavascriptInterface
@@ -131,6 +133,14 @@ private class TakipWebBridge(
             onAutomationEvent(jsonPayload)
         }
     }
+
+    @JavascriptInterface
+    fun onMediaDetected(jsonPayload: String) {
+        mainHandler.post {
+            if (!isTrustedOrigin()) return@post
+            onMediaDetected(jsonPayload)
+        }
+    }
 }
 
 private data class PendingAutomationStart(
@@ -151,6 +161,7 @@ class InstagramWebController(
     private val onMessage: (String, Boolean) -> Unit,
     private val onLiveScanCaptured: (String) -> Unit,
     private val onAutomationEvent: (String) -> Unit,
+    private val onMediaDetected: (String) -> Unit = {},
     private val onAutomationInterrupted: (String) -> Unit = {}
 ) {
     var webView: WebView? = null
@@ -180,10 +191,16 @@ class InstagramWebController(
     var showLogoutDialog by mutableStateOf(false)
 
     private var pendingAutomationStart: PendingAutomationStart? = null
+    private var pendingAutoCaptureAfterLoad by mutableStateOf(false)
+    private var pendingLoginCredentials: Pair<String, String>? = null
+    private var loginStatusCallback: ((state: String, message: String) -> Unit)? = null
+    private var loginPollAttempts = 0
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun refreshSessionState() {
-        val cookies = CookieManager.getInstance().getCookie(INSTAGRAM_HOME_URL).orEmpty()
+        val cookies = runCatching {
+            CookieManager.getInstance().getCookie(INSTAGRAM_HOME_URL).orEmpty()
+        }.getOrDefault("")
         hasSessionCookie = cookies.contains("ds_user_id=") && cookies.contains("csrftoken=")
     }
 
@@ -220,7 +237,8 @@ class InstagramWebController(
                     webViewRef = { webView },
                     onCopied = { msg -> onMessage(msg, false) },
                     onSaveLiveScan = onLiveScanCaptured,
-                    onAutomationEvent = onAutomationEvent
+                    onAutomationEvent = onAutomationEvent,
+                    onMediaDetected = onMediaDetected
                 ),
                 "TakipAnalizBridge"
             )
@@ -321,6 +339,32 @@ class InstagramWebController(
                                 }
                             }, 900L)
                         }
+                        if (pendingAutoCaptureAfterLoad) {
+                            pendingAutoCaptureAfterLoad = false
+                            mainHandler.postDelayed({
+                                if (webView != null && isOnInstagramWww()) {
+                                    detectCurrentPageMedia()
+                                }
+                            }, 1400L)
+                        }
+                        val loginCreds = pendingLoginCredentials
+                        if (loginCreds != null) {
+                            pendingLoginCredentials = null
+                            mainHandler.postDelayed({
+                                val activeWv = webView
+                                if (activeWv != null && isOnInstagramWww()) {
+                                    injectOfficialLoginFill(activeWv, loginCreds.first, loginCreds.second)
+                                } else {
+                                    loginStatusCallback?.invoke("error", "Instagram giriş sayfası açılamadı.")
+                                    loginStatusCallback = null
+                                }
+                            }, 1100L)
+                        }
+                        if (loginStatusCallback != null && hasSessionCookie) {
+                            val cb = loginStatusCallback
+                            loginStatusCallback = null
+                            cb?.invoke("success", "Instagram girişi başarılı! Hoş geldiniz.")
+                        }
                     }
                 }
 
@@ -333,6 +377,9 @@ class InstagramWebController(
                     if (request?.isForMainFrame == true) {
                         isLoading = false
                         pendingAutomationStart = null
+                        pendingLoginCredentials = null
+                        loginStatusCallback?.invoke("error", "Instagram sayfası yüklenemedi. İnternet bağlantınızı kontrol edin.")
+                        loginStatusCallback = null
                         onAutomationInterrupted("Bağlantı hatası nedeniyle otomasyon durduruldu.")
                         loadErrorMessage = error?.description?.toString()
                             ?: "Instagram sayfası yüklenemedi. İnternet bağlantınızı kontrol edin."
@@ -346,6 +393,9 @@ class InstagramWebController(
                     panelInjected = false
                     isLoading = false
                     pendingAutomationStart = null
+                    pendingLoginCredentials = null
+                    loginStatusCallback?.invoke("error", "Tarayıcı yeniden başlatıldı. Lütfen tekrar deneyin.")
+                    loginStatusCallback = null
                     webView = null
                     onAutomationInterrupted("Tarayıcı yeniden başlatıldığı için otomasyon durduruldu.")
                     loadErrorMessage = "Tarayıcı motoru yeniden başlatıldı. Tekrar denemek için Yenile'ye dokunun."
@@ -363,7 +413,7 @@ class InstagramWebController(
 
     fun isOnInstagramWww(): Boolean {
         val host = runCatching { Uri.parse(currentUrl).host?.lowercase(Locale.ROOT) }.getOrNull()
-        return host == "www.instagram.com"
+        return host == "www.instagram.com" || host == "instagram.com" || host == "m.instagram.com"
     }
 
     fun launchUnfollowerPanel() {
@@ -536,11 +586,219 @@ class InstagramWebController(
                     return false
                 }
             }
+            AutomationMode.REELS -> {
+                if (!path.startsWith("/reels")) {
+                    pendingAutomationStart = req
+                    onMessage("Reels akışı açılıyor, yüklendiğinde otomasyon başlayacak…", false)
+                    wv.loadUrl("https://www.instagram.com/reels/")
+                    return true
+                }
+            }
+            AutomationMode.EXPLORE -> {
+                val cleanTag = settings.targetHashtag.trim().removePrefix("#").lowercase(Locale.ROOT)
+                val targetUrl = if (cleanTag.isNotBlank()) {
+                    "https://www.instagram.com/explore/tags/$cleanTag/"
+                } else {
+                    "https://www.instagram.com/explore/"
+                }
+                if (!path.startsWith("/explore")) {
+                    pendingAutomationStart = req
+                    onMessage(if (cleanTag.isNotBlank()) "#$cleanTag keşfet sayfası açılıyor…" else "Keşfet sayfası açılıyor…", false)
+                    wv.loadUrl(targetUrl)
+                    return true
+                }
+            }
         }
 
         pendingAutomationStart = null
         injectAutomationScript(wv, req)
         return true
+    }
+
+    fun detectCurrentPageMedia() {
+        val wv = webView ?: run {
+            onMessage("Önce Instagram'da bir gönderi, Reels veya hikaye açın.", true)
+            return
+        }
+        refreshSessionState()
+        if (!isOnInstagramWww()) {
+            onMessage("Medya yakalama için Instagram sayfasında olun.", true)
+            return
+        }
+        onMessage("HD fotoğraf ve videolar taranıyor…", false)
+        wv.evaluateJavascript(InstagramAutomationEngine.buildBridgeBootstrapJs()) {
+            wv.evaluateJavascript(InstagramAutomationEngine.buildExtractCurrentMediaJs()) { result ->
+                val token = result?.trim('"')
+                if (token == "not_ready") {
+                    onMessage("Sayfa henüz hazır değil. Yüklenmesini bekleyip tekrar deneyin.", true)
+                }
+            }
+        }
+    }
+
+    fun openInstagramUrl(url: String, autoCapture: Boolean = false) {
+        val normalized = com.example.util.MediaDownloadManager.normalizeInstagramUrl(url)
+        val wv = obtainWebView()
+        pendingAutoCaptureAfterLoad = autoCapture
+        if (autoCapture) {
+            onMessage("Bağlantı açılıyor, yüklendiğinde medya otomatik yakalanacak…", false)
+        }
+        wv.loadUrl(normalized)
+    }
+
+    /**
+     * One-shot in-memory login handoff into the official https://www.instagram.com/accounts/login/ page.
+     * Credentials are never persisted and are wiped immediately after evaluateJavascript.
+     */
+    fun startInstagramAutoLogin(
+        username: String,
+        password: String,
+        onStatus: (state: String, message: String) -> Unit
+    ) {
+        val cleanUser = username.trim().removePrefix("@")
+        if (cleanUser.isEmpty() || password.isEmpty()) {
+            onStatus("error", "Kullanıcı adı ve şifre boş olamaz.")
+            return
+        }
+        loginStatusCallback = onStatus
+        loginPollAttempts = 0
+        val wv = obtainWebView()
+        onStatus("progress", "Resmi Instagram giriş sayfasına bağlanılıyor…")
+
+        val loginUrl = "https://www.instagram.com/accounts/login/"
+        val curPath = runCatching { Uri.parse(currentUrl).path.orEmpty() }.getOrDefault("")
+        if (isOnInstagramWww() && curPath.startsWith("/accounts/login")) {
+            pendingLoginCredentials = null
+            injectOfficialLoginFill(wv, cleanUser, password)
+        } else {
+            pendingLoginCredentials = cleanUser to password
+            wv.loadUrl(loginUrl)
+        }
+    }
+
+    fun openOfficialLoginPage() {
+        pendingLoginCredentials = null
+        loginStatusCallback = null
+        val wv = obtainWebView()
+        wv.loadUrl("https://www.instagram.com/accounts/login/")
+    }
+
+    private fun injectOfficialLoginFill(wv: WebView, username: String, password: String) {
+        val safeUser = org.json.JSONObject.quote(username)
+        val safePass = org.json.JSONObject.quote(password)
+        val js = """
+            (() => {
+              const allowed = ["www.instagram.com", "instagram.com", "m.instagram.com"];
+              if (!allowed.includes(location.hostname)) return "wrong_origin";
+
+              const setNativeValue = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+                if (setter) setter.call(el, val);
+                else el.value = val;
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+                el.dispatchEvent(new Event("change", { bubbles: true }));
+              };
+
+              // Accept optional cookie banner button if blocking the login form
+              const btns = Array.from(document.querySelectorAll("button"));
+              const cookieBtn = btns.find(b => /allow all|tüm çerezlere izin|kabul et|accept all/i.test((b.innerText || "").trim()));
+              if (cookieBtn) { try { cookieBtn.click(); } catch (_) {} }
+
+              const userEl = document.querySelector('input[name="username"], input[name="email"], input[autocomplete="username"]');
+              const passEl = document.querySelector('input[name="password"], input[type="password"]');
+              if (!userEl || !passEl) return "fields_missing";
+
+              setNativeValue(userEl, $safeUser);
+              setNativeValue(passEl, $safePass);
+
+              setTimeout(() => {
+                const submitBtn =
+                  document.querySelector('button[type="submit"]') ||
+                  Array.from(document.querySelectorAll("button, div[role='button']")).find(el =>
+                    /^(log in|giriş yap|sign in)$/i.test((el.innerText || "").trim())
+                  );
+                if (submitBtn) {
+                  submitBtn.click();
+                } else if (passEl.form) {
+                  passEl.form.submit();
+                }
+              }, 350);
+              return "submitted";
+            })();
+        """.trimIndent()
+
+        loginStatusCallback?.invoke("progress", "Bilgiler resmi forma aktarılıyor ve doğrulanıyor…")
+        wv.evaluateJavascript(js) { raw ->
+            when (raw?.trim('"')) {
+                "submitted" -> scheduleLoginPoll()
+                "fields_missing" -> {
+                    // Retry once after SPA hydrates
+                    mainHandler.postDelayed({
+                        val retryWv = webView
+                        if (retryWv != null && isOnInstagramWww()) {
+                            retryWv.evaluateJavascript(js) { retryRaw ->
+                                if (retryRaw?.trim('"') == "submitted") {
+                                    scheduleLoginPoll()
+                                } else {
+                                    loginStatusCallback?.invoke("manual", "Giriş formu otomatik doldurulamadı; resmi Instagram ekranından giriş yapın.")
+                                    loginStatusCallback = null
+                                }
+                            }
+                        }
+                    }, 1500L)
+                }
+                else -> {
+                    loginStatusCallback?.invoke("manual", "Giriş işlemini resmi Instagram ekranında tamamlayın.")
+                    loginStatusCallback = null
+                }
+            }
+        }
+    }
+
+    private fun scheduleLoginPoll() {
+        mainHandler.postDelayed({
+            val wv = webView ?: run {
+                loginStatusCallback = null
+                return@postDelayed
+            }
+            val cb = loginStatusCallback ?: return@postDelayed
+            refreshSessionState()
+            if (hasSessionCookie) {
+                CookieManager.getInstance().flush()
+                loginStatusCallback = null
+                cb("success", "Instagram girişi başarılı! Hoş geldiniz.")
+                return@postDelayed
+            }
+            val urlNow = wv.url.orEmpty().lowercase(Locale.ROOT)
+            if (urlNow.contains("two_factor") || urlNow.contains("challenge") || urlNow.contains("checkpoint") || urlNow.contains("verify")) {
+                loginStatusCallback = null
+                cb("2fa", "İki faktörlü veya güvenlik doğrulaması gerekiyor; resmi Instagram ekranında tamamlayın.")
+                return@postDelayed
+            }
+
+            wv.evaluateJavascript(
+                """
+                (() => {
+                  const errEl = document.querySelector('#slfErrorAlert, [data-testid="login-error-message"], p[role="alert"], div[role="alert"]');
+                  return errEl ? (errEl.innerText || "").trim() : "";
+                })();
+                """.trimIndent()
+            ) { rawErr ->
+                val errText = rawErr?.trim('"')?.replace("\\n", " ")?.trim().orEmpty()
+                if (errText.length >= 6 && !errText.equals("null", true)) {
+                    loginStatusCallback = null
+                    cb("error", errText)
+                    return@evaluateJavascript
+                }
+                loginPollAttempts += 1
+                if (loginPollAttempts >= 12) {
+                    loginStatusCallback = null
+                    cb("manual", "Doğrulama bekleniyor. Gerekirse resmi Instagram ekranından devam edin.")
+                } else {
+                    scheduleLoginPoll()
+                }
+            }
+        }, 1200L)
     }
 
     fun pauseAutomation() {
@@ -661,6 +919,8 @@ fun LiveScannerScreen(
     onStopAutomation: () -> Unit,
     onOpenScanResults: () -> Unit,
     onOpenAdminPanel: () -> Unit,
+    onCaptureMedia: () -> Unit = { controller.detectCurrentPageMedia() },
+    onOpenInstagramLogin: () -> Unit = {},
     onBackToLanding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -743,8 +1003,20 @@ fun LiveScannerScreen(
 
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 0.8.dp,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.outlineVariant,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                )
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -752,7 +1024,7 @@ fun LiveScannerScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     IconButton(
                         onClick = onBackToLanding,
@@ -764,18 +1036,31 @@ fun LiveScannerScreen(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                            .background(accentGradient),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "TA",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                    }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
                             text = "TakipAnaliz",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -790,7 +1075,7 @@ fun LiveScannerScreen(
                                     )
                             )
                             Text(
-                                text = if (controller.hasSessionCookie) "Oturum Açık · $activeScriptBadge" else "Instagram'a giriş yapın · $activeScriptBadge",
+                                text = if (controller.hasSessionCookie) "Güvenli Oturum · $activeScriptBadge" else "Giriş bekleniyor · $activeScriptBadge",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (controller.hasSessionCookie) {
                                     MaterialTheme.colorScheme.tertiary
@@ -810,12 +1095,13 @@ fun LiveScannerScreen(
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(accentGradient)
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                             .testTag("launch_unfollower_panel_button")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
@@ -836,7 +1122,7 @@ fun LiveScannerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
+                            .padding(horizontal = 12.dp)
                             .padding(bottom = 8.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
@@ -892,25 +1178,29 @@ fun LiveScannerScreen(
                     }
                 }
 
-                // Clean sleek action pill row (all 48dp touch targets)
+                // Luxury frosted action pill toolbar (all 48dp touch targets)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                        .padding(bottom = 6.dp),
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 8.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
+                        .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.padding(start = 4.dp)
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.padding(start = 2.dp)
                     ) {
                         Text(
                             text = if (controller.isDesktopMode) "Masaüstü" else "Mobil",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
                     Row {
@@ -922,7 +1212,7 @@ fun LiveScannerScreen(
                                 imageVector = Icons.Outlined.Home,
                                 contentDescription = "Instagram ana sayfası",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         IconButton(
@@ -933,7 +1223,7 @@ fun LiveScannerScreen(
                                 imageVector = Icons.Outlined.Refresh,
                                 contentDescription = "Sayfayı yenile",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         IconButton(
@@ -944,7 +1234,18 @@ fun LiveScannerScreen(
                                 imageVector = if (controller.isDesktopMode) Icons.Outlined.Smartphone else Icons.Outlined.DesktopWindows,
                                 contentDescription = if (controller.isDesktopMode) "Mobil görünüme geç" else "Masaüstü görünüme geç",
                                 tint = if (controller.isDesktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onCaptureMedia,
+                            modifier = Modifier.testTag("webview_capture_media_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = "Bu sayfadaki fotoğraf ve videoları indir",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         IconButton(
@@ -955,7 +1256,7 @@ fun LiveScannerScreen(
                                 imageVector = Icons.Outlined.Assessment,
                                 contentDescription = "Tarama sonuçlarını görüntüle",
                                 tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         IconButton(
@@ -966,8 +1267,21 @@ fun LiveScannerScreen(
                                 imageVector = Icons.Outlined.Code,
                                 contentDescription = "Admin paneli ve JS kodu yönetimi",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
+                        }
+                        if (!controller.hasSessionCookie) {
+                            IconButton(
+                                onClick = onOpenInstagramLogin,
+                                modifier = Modifier.testTag("webview_login_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PersonAdd,
+                                    contentDescription = "Instagram kullanıcı adı ve şifre ile giriş yap",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { controller.showLogoutDialog = true },
@@ -977,7 +1291,7 @@ fun LiveScannerScreen(
                                 imageVector = Icons.Outlined.Logout,
                                 contentDescription = "Oturumu kapat ve çerezleri temizle",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -991,14 +1305,6 @@ fun LiveScannerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.5.dp)
-                    )
-                }
-                if (!controller.isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }

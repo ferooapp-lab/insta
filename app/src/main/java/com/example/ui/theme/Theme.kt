@@ -167,6 +167,38 @@ fun TakipAnalizTheme(
                 onSecondaryContainer = Color(0xFF500724)
             )
         }
+        ThemePalette.GOLD -> if (isDark) {
+            baseScheme.copy(
+                primary = Color(0xFFE5B869),
+                onPrimary = Color(0xFF241700),
+                primaryContainer = Color(0xFF3B2C12),
+                onPrimaryContainer = Color(0xFFFFE7B8),
+                secondary = Color(0xFFC98A5B),
+                onSecondary = Color(0xFF2C1400),
+                secondaryContainer = Color(0xFF3E2212),
+                onSecondaryContainer = Color(0xFFFFDEC6),
+                tertiary = Color(0xFF3DD598),
+                background = Color(0xFF07080B),
+                surface = Color(0xFF10131A),
+                surfaceContainerLowest = Color(0xFF050608),
+                surfaceContainerLow = Color(0xFF12151D),
+                surfaceContainer = Color(0xFF181C26),
+                surfaceContainerHigh = Color(0xFF1F2431),
+                outlineVariant = Color(0xFF2E281C)
+            )
+        } else {
+            baseScheme.copy(
+                primary = Color(0xFF9A6B1C),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFF7EED6),
+                onPrimaryContainer = Color(0xFF352200),
+                secondary = Color(0xFF8E4D2D),
+                secondaryContainer = Color(0xFFF6E3D7),
+                onSecondaryContainer = Color(0xFF341607),
+                background = Color(0xFFFAF8F4),
+                surface = Color.White
+            )
+        }
     }
 
     MaterialTheme(

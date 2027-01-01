@@ -47,20 +47,50 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import com.example.data.content.FeatureCatalogData
 import com.example.data.content.FeatureCatalogEntry
 import com.example.data.content.FeatureLaunchAction
+import com.example.data.model.AccountProfile
+import com.example.data.model.AchievementBadge
 import com.example.data.model.AdvancedAnalyticsSnapshot
 import com.example.data.model.AppHubSection
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppLockSettings
 import com.example.data.model.AutomationRuleSettings
+import com.example.data.model.AutomationTemplate
+import com.example.data.model.ContentCalendarItem
+import com.example.data.model.ContentPostType
+import com.example.data.model.GridPlannerSlot
 import com.example.data.model.ProFeatureKey
+import com.example.data.model.RecentUnfollowedEntry
+import com.example.data.model.ReminderSettings
+import com.example.data.model.SavedHashtagFolder
+import com.example.data.model.SnapshotDiffResult
+import com.example.data.model.SnapshotUiSummary
 import com.example.data.model.ThemeMode
 import com.example.data.model.ThemePalette
+import com.example.data.model.WarmupPlanState
+import com.example.ui.components.ContentCalendarSection
 import com.example.ui.components.ProAnalyticsDetailSection
+import com.example.ui.components.ProDiffCompareSection
 import com.example.ui.components.ProRulesSection
 import com.example.ui.components.ProSettingsSection
 import com.example.ui.components.ProStudioContentSection
+import com.example.data.model.DetectedMediaType
+import com.example.data.model.DeviceSpeedSnapshot
+import com.example.data.model.DownloadedMediaRecord
+import com.example.data.model.GrowthCampaign
+import com.example.data.model.GrowthCampaignType
+import com.example.data.model.PowerToolTab
+import com.example.data.model.QuickContentNote
+import com.example.ui.components.FollowerGrowthSuiteSection
+import com.example.ui.components.PowerToolsHubSection
+import com.example.ui.components.ProMediaDownloaderSection
 import com.example.ui.components.ProTinyBadge
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppLanguage
+import androidx.compose.runtime.derivedStateOf
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,17 +101,90 @@ fun ProHubSheet(
     isProActive: Boolean,
     themeMode: ThemeMode,
     palette: ThemePalette,
+    language: AppLanguage,
     analytics: AdvancedAnalyticsSnapshot,
+    achievements: List<AchievementBadge>,
     rules: AutomationRuleSettings,
+    warmupPlan: WarmupPlanState,
+    templates: List<AutomationTemplate>,
+    appLock: AppLockSettings,
+    profiles: List<AccountProfile>,
+    activeProfileId: String,
+    snapshots: List<SnapshotUiSummary>,
+    diffResult: SnapshotDiffResult?,
+    recentUnfollowed: List<RecentUnfollowedEntry>,
+    gridSlots: List<GridPlannerSlot>,
+    hashtagFolders: List<SavedHashtagFolder>,
+    calendarItems: List<ContentCalendarItem>,
+    reminder: ReminderSettings,
+    mediaRecords: List<DownloadedMediaRecord> = emptyList(),
+    isDownloadingMedia: Boolean = false,
+    mediaDownloadProgress: Int = 0,
+    mediaDownloadStatus: String = "",
+    hasInstagramSession: Boolean = false,
+    quickNotes: List<QuickContentNote> = emptyList(),
+    growthCampaigns: List<GrowthCampaign> = emptyList(),
+    completedMissionIds: Set<String> = emptySet(),
+    activePowerTab: PowerToolTab = PowerToolTab.SPEED,
+    speedSnapshot: DeviceSpeedSnapshot = DeviceSpeedSnapshot(),
+    isBoostingSpeed: Boolean = false,
+    lastFreedBytesText: String = "",
+    checkedAuditIds: Set<String> = emptySet(),
+    currentFollowersHint: Int = 500,
     whitelistCount: Int,
     onSelectSection: (AppHubSection) -> Unit,
     onSelectStudioTab: (Int) -> Unit,
     onLaunchFeature: (FeatureCatalogEntry) -> Unit,
     onUpdateRules: (AutomationRuleSettings) -> Unit,
+    onUpdateWarmupPlan: (WarmupPlanState) -> Unit,
+    onApplyWarmupLimit: (Int) -> Unit,
+    onApplyTemplate: (AutomationTemplate) -> Unit,
+    onSaveTemplate: (String) -> Unit,
+    onDeleteTemplate: (String) -> Unit,
+    onComputeDiff: (SnapshotUiSummary, SnapshotUiSummary) -> Unit,
+    onClearRecentUnfollowed: () -> Unit,
+    onShareReportCard: () -> Unit,
+    onImportGridPhotos: (List<Uri>) -> Unit,
+    onSwapGridSlots: (Int, Int) -> Unit,
+    onClearGridSlot: (Int) -> Unit,
+    onAddHashtagFolder: (String, List<String>) -> Unit,
+    onRotateHashtagFolder: (String) -> Unit,
+    onDeleteHashtagFolder: (String) -> Unit,
+    onAddCalendarItem: (String, ContentPostType, Int, Int, String) -> Unit,
+    onToggleCalendarDone: (String) -> Unit,
+    onDeleteCalendarItem: (String) -> Unit,
+    onUpdateReminder: (ReminderSettings) -> Unit,
+    onDownloadMediaUrl: (String, DetectedMediaType) -> Unit = { _, _ -> },
+    onOpenUrlInScanner: (String, Boolean) -> Unit = { _, _ -> },
+    onCaptureFromActiveScanner: () -> Unit = {},
+    onDeleteMediaRecord: (DownloadedMediaRecord) -> Unit = {},
+    onCleanMissingMediaRecords: () -> Unit = {},
+    onClearAllMediaRecords: () -> Unit = {},
+    onAddQuickNote: (String, String, String) -> Unit = { _, _, _ -> },
+    onToggleQuickNotePin: (String) -> Unit = {},
+    onDeleteQuickNote: (String) -> Unit = {},
+    onAddGrowthCampaign: (String, GrowthCampaignType, Int, String) -> Unit = { _, _, _, _ -> },
+    onToggleGrowthCampaignActive: (String) -> Unit = {},
+    onDeleteGrowthCampaign: (String) -> Unit = {},
+    onLaunchGrowthCampaign: (GrowthCampaign) -> Unit = {},
+    onToggleGrowthMission: (String) -> Unit = {},
+    onSelectPowerTab: (PowerToolTab) -> Unit = {},
+    onRefreshSpeed: () -> Unit = {},
+    onBoostSpeed: () -> Unit = {},
+    onToggleAuditCheck: (String) -> Unit = {},
+    onResetAuditChecks: () -> Unit = {},
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPalette: (ThemePalette) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectProfile: (String) -> Unit,
+    onAddProfile: (String, String, Int) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onConfigurePin: (String) -> Unit,
+    onUpdateAppLock: (AppLockSettings) -> Unit,
+    onRefreshWidget: () -> Unit,
     onOpenPaywall: (ProFeatureKey?) -> Unit,
     onExportBackupJson: () -> Unit,
+    onImportBackupJson: () -> Unit,
     onExportWhitelistTxt: () -> Unit,
     onBulkImportWhitelist: (String) -> Unit,
     onReplayOnboarding: () -> Unit,
@@ -95,18 +198,18 @@ fun ProHubSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Tümü") }
+    var selectedTier by remember { mutableStateOf("Tümü") } // Tümü, Ücretsiz, Pro
 
-    val filteredFeatures = remember(searchQuery, selectedCategory) {
-        val q = searchQuery.trim().lowercase(Locale.forLanguageTag("tr-TR"))
-        FeatureCatalogData.entries.filter { entry ->
-            val catOk = selectedCategory == "Tümü" || entry.category == selectedCategory
-            val qOk = q.isEmpty() ||
-                entry.title.lowercase(Locale.forLanguageTag("tr-TR")).contains(q) ||
-                entry.description.lowercase(Locale.forLanguageTag("tr-TR")).contains(q) ||
-                entry.category.lowercase(Locale.forLanguageTag("tr-TR")).contains(q)
-            catOk && qOk
+    val totalFreeCount = FeatureCatalogData.freeCount
+    val totalProCount = FeatureCatalogData.proCount
+
+    val filteredFeatures by remember(searchQuery, selectedCategory, selectedTier) {
+        derivedStateOf {
+            FeatureCatalogData.filterFast(searchQuery, selectedCategory, selectedTier)
         }
     }
 
@@ -119,7 +222,7 @@ fun ProHubSheet(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        text = "Pro Merkez (${FeatureCatalogData.entries.size})",
+                        text = AppStrings.proHubTitle(lang, FeatureCatalogData.entries.size),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
@@ -164,7 +267,7 @@ fun ProHubSheet(
                         FilterChip(
                             selected = section == sec,
                             onClick = { onSelectSection(sec) },
-                            label = { Text(sec.label, maxLines = 1) },
+                            label = { Text(AppStrings.sectionLabel(lang, sec.name), maxLines = 1) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("hub_tab_${sec.name.lowercase()}")
@@ -179,7 +282,7 @@ fun ProHubSheet(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("108 özellik içinde ara…") },
+                            placeholder = { Text(AppStrings.pick(lang, "${FeatureCatalogData.entries.size} özellik içinde ara…", "Search ${FeatureCatalogData.entries.size} features…")) },
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 {
@@ -194,6 +297,62 @@ fun ProHubSheet(
                                 .fillMaxWidth()
                                 .testTag("hub_catalog_search")
                         )
+                    }
+                    item(key = "catalog_plan_banner") {
+                        Card(
+                            onClick = { onOpenPaywall(null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Ücretsiz & Pro Ayrımı",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "$totalFreeCount Ücretsiz herkes için açık · $totalProCount Pro gelişmiş araç",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = "Tablo →",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    item(key = "catalog_tier_chips") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                listOf(
+                                    "Tümü" to "Tümü (${FeatureCatalogData.entries.size})",
+                                    "Ücretsiz" to "Ücretsiz ($totalFreeCount)",
+                                    "Pro" to "Pro ($totalProCount)"
+                                )
+                            ) { (key, label) ->
+                                FilterChip(
+                                    selected = selectedTier == key,
+                                    onClick = { selectedTier = key },
+                                    label = { Text(label, maxLines = 1) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("catalog_tier_${key.lowercase()}")
+                                )
+                            }
+                        }
                     }
                     item(key = "catalog_categories") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -216,7 +375,11 @@ fun ProHubSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    items(filteredFeatures, key = { it.id }) { entry ->
+                    items(
+                        items = filteredFeatures,
+                        key = { it.id },
+                        contentType = { "catalog_entry" }
+                    ) { entry ->
                         val locked = entry.isPro && !isProActive
                         Card(
                             onClick = { onLaunchFeature(entry) },
@@ -246,7 +409,21 @@ fun ProHubSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        if (entry.isPro) ProTinyBadge(isUnlocked = isProActive)
+                                        if (entry.isPro) {
+                                            ProTinyBadge(isUnlocked = isProActive)
+                                        } else {
+                                            androidx.compose.material3.Surface(
+                                                shape = androidx.compose.foundation.shape.CircleShape,
+                                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                                            ) {
+                                                Text(
+                                                    text = "ÜCRETSİZ",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     Text(
                                         text = "${entry.category} · ${entry.description}",
@@ -267,11 +444,85 @@ fun ProHubSheet(
                     }
                 }
 
+                AppHubSection.POWER_TOOLS -> {
+                    item(key = "power_tools_section") {
+                        PowerToolsHubSection(
+                            activeTab = activePowerTab,
+                            speedSnapshot = speedSnapshot,
+                            isBoosting = isBoostingSpeed,
+                            lastFreedBytesText = lastFreedBytesText,
+                            checkedAuditIds = checkedAuditIds,
+                            isProActive = isProActive,
+                            onSelectTab = onSelectPowerTab,
+                            onRefreshSpeed = onRefreshSpeed,
+                            onBoostSpeed = onBoostSpeed,
+                            onToggleAuditCheck = onToggleAuditCheck,
+                            onResetAuditChecks = onResetAuditChecks,
+                            onOpenPaywall = { onOpenPaywall(null) },
+                            onNotify = onNotify
+                        )
+                    }
+                }
+
+                AppHubSection.GROWTH -> {
+                    item(key = "growth_section") {
+                        FollowerGrowthSuiteSection(
+                            campaigns = growthCampaigns,
+                            completedMissionIds = completedMissionIds,
+                            currentFollowersHint = currentFollowersHint,
+                            isProActive = isProActive,
+                            onAddCampaign = onAddGrowthCampaign,
+                            onToggleCampaignActive = onToggleGrowthCampaignActive,
+                            onDeleteCampaign = onDeleteGrowthCampaign,
+                            onLaunchCampaignAutomation = onLaunchGrowthCampaign,
+                            onToggleMission = onToggleGrowthMission,
+                            onOpenPaywall = onOpenPaywall,
+                            onNotify = onNotify
+                        )
+                    }
+                }
+
+                AppHubSection.MEDIA -> {
+                    item(key = "media_section") {
+                        ProMediaDownloaderSection(
+                            mediaRecords = mediaRecords,
+                            isDownloading = isDownloadingMedia,
+                            downloadProgress = mediaDownloadProgress,
+                            downloadStatusText = mediaDownloadStatus,
+                            hasInstagramSession = hasInstagramSession,
+                            onDownloadFromUrl = onDownloadMediaUrl,
+                            onOpenUrlInScanner = onOpenUrlInScanner,
+                            onCaptureFromActiveScanner = onCaptureFromActiveScanner,
+                            onDeleteRecord = onDeleteMediaRecord,
+                            onCleanMissingRecords = onCleanMissingMediaRecords,
+                            onClearAllRecords = onClearAllMediaRecords,
+                            onNotify = onNotify
+                        )
+                    }
+                }
+
+                AppHubSection.DIFF -> {
+                    item(key = "diff_section") {
+                        ProDiffCompareSection(
+                            snapshots = snapshots,
+                            diffResult = diffResult,
+                            recentUnfollowed = recentUnfollowed,
+                            onComputeDiff = onComputeDiff,
+                            onClearRecentUnfollowed = onClearRecentUnfollowed,
+                            onShareReportCard = onShareReportCard,
+                            isProActive = isProActive,
+                            onOpenPaywall = onOpenPaywall
+                        )
+                    }
+                }
+
                 AppHubSection.ANALYTICS -> {
                     item(key = "analytics_section") {
                         ProAnalyticsDetailSection(
                             analytics = analytics,
+                            achievements = achievements,
                             isProActive = isProActive,
+                            onShareReportCard = onShareReportCard,
                             onOpenPaywall = onOpenPaywall
                         )
                     }
@@ -283,8 +534,35 @@ fun ProHubSheet(
                             selectedTab = studioTabIndex,
                             onSelectTab = onSelectStudioTab,
                             isProActive = isProActive,
+                            defaultHandle = activeProfile?.handle ?: "hesabim",
+                            defaultName = activeProfile?.name ?: "TakipAnaliz",
+                            gridSlots = gridSlots,
+                            hashtagFolders = hashtagFolders,
+                            onImportGridPhotos = onImportGridPhotos,
+                            onSwapGridSlots = onSwapGridSlots,
+                            onClearGridSlot = onClearGridSlot,
+                            onAddHashtagFolder = onAddHashtagFolder,
+                            onRotateHashtagFolder = onRotateHashtagFolder,
+                            onDeleteHashtagFolder = onDeleteHashtagFolder,
                             onOpenPaywall = onOpenPaywall,
                             onNotify = onNotify
+                        )
+                    }
+                }
+
+                AppHubSection.PLANNER -> {
+                    item(key = "planner_section") {
+                        ContentCalendarSection(
+                            items = calendarItems,
+                            reminder = reminder,
+                            notes = quickNotes,
+                            onAddNote = onAddQuickNote,
+                            onToggleNotePin = onToggleQuickNotePin,
+                            onDeleteNote = onDeleteQuickNote,
+                            onAddItem = onAddCalendarItem,
+                            onToggleDone = onToggleCalendarDone,
+                            onDeleteItem = onDeleteCalendarItem,
+                            onUpdateReminder = onUpdateReminder
                         )
                     }
                 }
@@ -293,8 +571,15 @@ fun ProHubSheet(
                     item(key = "rules_section") {
                         ProRulesSection(
                             rules = rules,
+                            warmupPlan = warmupPlan,
+                            templates = templates,
                             isProActive = isProActive,
                             onUpdateRules = onUpdateRules,
+                            onUpdateWarmupPlan = onUpdateWarmupPlan,
+                            onApplyWarmupLimit = onApplyWarmupLimit,
+                            onApplyTemplate = onApplyTemplate,
+                            onSaveTemplate = onSaveTemplate,
+                            onDeleteTemplate = onDeleteTemplate,
                             onOpenPaywall = onOpenPaywall
                         )
                     }
@@ -305,13 +590,25 @@ fun ProHubSheet(
                         ProSettingsSection(
                             themeMode = themeMode,
                             palette = palette,
+                            language = language,
                             isProActive = isProActive,
                             rules = rules,
+                            appLock = appLock,
+                            profiles = profiles,
+                            activeProfileId = activeProfileId,
                             whitelistCount = whitelistCount,
                             onSelectThemeMode = onSelectThemeMode,
                             onSelectPalette = onSelectPalette,
+                            onSelectLanguage = onSelectLanguage,
+                            onSelectProfile = onSelectProfile,
+                            onAddProfile = onAddProfile,
+                            onDeleteProfile = onDeleteProfile,
+                            onConfigurePin = onConfigurePin,
+                            onUpdateAppLock = onUpdateAppLock,
+                            onRefreshWidget = onRefreshWidget,
                             onOpenPaywall = onOpenPaywall,
                             onExportBackupJson = onExportBackupJson,
+                            onImportBackupJson = onImportBackupJson,
                             onExportWhitelistTxt = onExportWhitelistTxt,
                             onBulkImportWhitelist = onBulkImportWhitelist,
                             onReplayOnboarding = onReplayOnboarding,

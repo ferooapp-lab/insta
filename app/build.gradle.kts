@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.takipanaliz.kvwxrp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "2.0.0"
+    versionCode = 8
+    versionName = "8.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -122,6 +122,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.billing.ktx)
+  implementation(libs.androidx.biometric)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

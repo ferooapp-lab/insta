@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.content.ContentToolkit
+import com.example.data.model.GridPlannerSlot
 import com.example.data.model.ProFeatureKey
+import com.example.data.model.SavedHashtagFolder
 
 private fun copyToClip(context: Context, label: String, text: String, onNotify: (String, Boolean) -> Unit) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -62,10 +64,25 @@ fun ProStudioContentSection(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     isProActive: Boolean,
+    defaultHandle: String,
+    defaultName: String,
+    gridSlots: List<GridPlannerSlot>,
+    hashtagFolders: List<SavedHashtagFolder>,
+    onImportGridPhotos: (List<android.net.Uri>) -> Unit,
+    onSwapGridSlots: (Int, Int) -> Unit,
+    onClearGridSlot: (Int) -> Unit,
+    onAddHashtagFolder: (String, List<String>) -> Unit,
+    onRotateHashtagFolder: (String) -> Unit,
+    onDeleteHashtagFolder: (String) -> Unit,
     onOpenPaywall: (ProFeatureKey) -> Unit,
     onNotify: (String, Boolean) -> Unit
 ) {
-    val tabs = listOf("Fontlar", "Hashtag", "Şablon", "Hesap", "Saatler")
+    val context = LocalContext.current
+    val tabs = listOf(
+        "Fontlar", "Hashtag", "Şablon", "Hesap", "Saatler",
+        "Bio Önizle", "9'lu Grid", "Klasörler",
+        "Oran / Kapak", "Çekiliş", "Açıklama"
+    )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -86,7 +103,27 @@ fun ProStudioContentSection(
             1 -> HashtagGeneratorTool(onNotify)
             2 -> TemplatesTool(isProActive, onOpenPaywall, onNotify)
             3 -> EngagementCalculatorTool()
-            else -> BestPostingTimesTool()
+            4 -> BestPostingTimesTool()
+            5 -> BioPreviewTool(defaultHandle = defaultHandle, defaultName = defaultName, onNotify = onNotify)
+            6 -> NineGridPlannerTool(
+                slots = gridSlots,
+                onImportPhotos = onImportGridPhotos,
+                onSwapSlots = onSwapGridSlots,
+                onClearSlot = onClearGridSlot
+            )
+            7 -> HashtagFoldersTool(
+                folders = hashtagFolders,
+                onAddFolder = onAddHashtagFolder,
+                onRotateFolder = onRotateHashtagFolder,
+                onDeleteFolder = onDeleteHashtagFolder,
+                onNotify = onNotify
+            )
+            8 -> AspectRatioSafeZoneTool()
+            9 -> GiveawayPickerTool(
+                onShareResult = { text -> copyToClip(context, "Çekiliş Sonucu", text, onNotify) },
+                onNotify = onNotify
+            )
+            else -> SmartCaptionTool(onNotify = onNotify)
         }
     }
 }

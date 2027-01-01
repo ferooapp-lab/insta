@@ -26,4 +26,5 @@
     <string name="live_panel_launch">Paneli Aç</string>
     <string name="live_session_ready">Oturum Açık</string>
     <string name="live_session_waiting">Giriş Yapın</string>
+    <string name="widget_description">Günlük beğeni, takip, güvenlik skoru ve takip etmeyen sayısını ana ekranda gösterir.</string>
 </resources>

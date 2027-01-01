@@ -4,7 +4,9 @@ enum class AutomationMode(val label: String) {
     FEED("Ana Sayfa Gönderileri"),
     STORIES("Hikayeler"),
     COMBO("Hikaye + Gönderi"),
-    PROFILE_FOLLOW("Profil Takip")
+    PROFILE_FOLLOW("Profil Takip"),
+    REELS("Reels İzle & Beğen"),
+    EXPLORE("Keşfet / Hashtag")
 }
 
 enum class ProfileFollowTarget(val label: String) {
@@ -84,10 +86,13 @@ data class AutomationSettings(
     val mode: AutomationMode = AutomationMode.FEED,
     val followTarget: ProfileFollowTarget = ProfileFollowTarget.FOLLOWERS,
     val targetUsername: String = "",
+    val targetHashtag: String = "",
     val sessionLimit: Int = 15,
     val dailyLimit: Int = 35,
     val minDelaySec: Int = 10,
     val maxDelaySec: Int = 18,
+    val dwellBeforeLikeSec: Int = 3,
+    val likeProbabilityPercent: Int = 100,
     val skipWhitelisted: Boolean = true,
     val autoBreakEnabled: Boolean = true,
     val breakEveryN: Int = 5,
@@ -106,6 +111,9 @@ data class AutomationRuntimeState(
     val sessionStoryLikes: Int = 0,
     val sessionFollows: Int = 0,
     val sessionSkipped: Int = 0,
+    val sessionErrors: Int = 0,
+    val sessionStartedAtMillis: Long = 0L,
+    val lastStage: String = "Hazır",
     val statusText: String = "Hazır",
     val nextActionSeconds: Int = 0,
     val limitWarning: String? = null
@@ -165,7 +173,9 @@ fun computeSafetyScore(settings: AutomationSettings): SafetyScoreInfo {
         settings.autoBreakEnabled -> 14
         else -> 2
     }
-    val total = (delayPoints + dailyPoints + sessionPoints + breakPoints).coerceIn(0, 100)
+    val skipBonus = if (settings.likeProbabilityPercent in 60..90) 6 else 0
+    val dwellBonus = if (settings.dwellBeforeLikeSec >= 3) 4 else 0
+    val total = (delayPoints + dailyPoints + sessionPoints + breakPoints + skipBonus + dwellBonus).coerceIn(0, 100)
     return when {
         total >= 80 -> SafetyScoreInfo(
             score = total,

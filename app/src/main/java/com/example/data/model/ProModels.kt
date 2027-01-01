@@ -8,7 +8,8 @@ enum class ThemePalette(
     CORAL("Mercan Rose", "Klasik modern palet", false),
     SAPPHIRE("Safir Gece", "Soğuk mavi & camgöbeği", true),
     EMERALD("Zümrüt Orman", "Doğal yeşil & altın", true),
-    AMETHYST("Mor Ametist", "Canlı mor & fuşya", true)
+    AMETHYST("Mor Ametist", "Canlı mor & fuşya", true),
+    GOLD("Altın Obsidyen", "Ultra lüks siyah & şampanya altını", true)
 }
 
 enum class ProPlanId(
@@ -79,7 +80,39 @@ enum class ProFeatureKey(val title: String, val shortBenefit: String) {
     ),
     CONTENT_STUDIO(
         "Pro İçerik & Hashtag Stüdyosu",
-        "Sınırsız şık font, hashtag karıştırıcı ve profesyonel bio şablonları."
+        "Sınırsız şık font, hashtag karıştırıcı, 9'lu grid ve bio şablonları."
+    ),
+    MULTI_ACCOUNT(
+        "Çoklu Hesap Profilleri",
+        "Birden fazla Instagram hesabı için ayrı profil, hedef ve takip yönetimi."
+    ),
+    WARMUP_PLAN(
+        "Kademeli Isınma Modu (Warm-Up)",
+        "Limitleri 7–14 gün içinde güvenle artıran akıllı başlangıç planı."
+    ),
+    WIDGET_REPORT(
+        "Widget & Görsel Rapor Kartı",
+        "Ana ekran widget'ı ve paylaşılabilir PNG özet rapor kartları."
+    ),
+    APP_LOCK(
+        "Biyometrik & PIN Uygulama Kilidi",
+        "Verilerinizi parmak izi, yüz tanıma veya 4 haneli PIN ile koruyun."
+    ),
+    MEDIA_DOWNLOADER(
+        "HD Fotoğraf & Video İndirici",
+        "Toplu indirme kuyruğu, galeri kaydı ve kalıcı medya arşivi."
+    ),
+    REELS_EXPLORE_AUTO(
+        "Reels & Hashtag Otomasyonu",
+        "İzleme süreli Reels ve hedef etiket keşfet beğenme modları."
+    ),
+    UNFOLLOW_QUEUE(
+        "Sınırsız Sıralı Bırakma Kuyruğu",
+        "10+ hesabı güvenli kuyrukla adım adım bırakın ve günlük limiti 60'a çıkarın."
+    ),
+    GROWTH_SUITE(
+        "Takipçi Kazanma VIP Paketi",
+        "Sınırsız büyüme kampanyası, hedef niş otomasyonu, DM iş birliği şablonları ve Altın Obsidyen teması."
     )
 }
 
@@ -133,9 +166,14 @@ data class AdvancedAnalyticsSnapshot(
 )
 
 enum class AppHubSection(val label: String) {
-    CATALOG("100+ Özellik"),
+    CATALOG("360+ Özellik"),
+    POWER_TOOLS("Araçlar+"),
+    GROWTH("Kazanma"),
+    MEDIA("Medya"),
+    DIFF("Karşılaştır"),
     ANALYTICS("Analitik"),
-    STUDIO("İçerik"),
+    STUDIO("Stüdyo"),
+    PLANNER("Planlayıcı"),
     RULES("Kurallar"),
     SETTINGS("Ayarlar")
 }

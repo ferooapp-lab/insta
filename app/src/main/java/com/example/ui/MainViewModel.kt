@@ -8,9 +8,13 @@ import com.example.billing.BillingManager
 import com.example.billing.BillingUiState
 import com.example.data.local.SavedScriptEntity
 import com.example.data.model.AccountItem
+import com.example.data.model.AccountProfile
 import com.example.data.model.AccountRelation
+import com.example.data.model.AchievementBadge
 import com.example.data.model.AdvancedAnalyticsSnapshot
 import com.example.data.model.AppHubSection
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppLockSettings
 import com.example.data.model.AutomationEventType
 import com.example.data.model.AutomationLogItem
 import com.example.data.model.AutomationMode
@@ -18,15 +22,26 @@ import com.example.data.model.AutomationPreset
 import com.example.data.model.AutomationRuleSettings
 import com.example.data.model.AutomationRuntimeState
 import com.example.data.model.AutomationSettings
+import com.example.data.model.AutomationTemplate
+import com.example.data.model.ContentCalendarItem
+import com.example.data.model.ContentPostType
 import com.example.data.model.DailyActivityPoint
 import com.example.data.model.FilterTab
+import com.example.data.model.GridPlannerSlot
 import com.example.data.model.ImportResult
 import com.example.data.model.ParsedAccount
 import com.example.data.model.ProFeatureKey
+import com.example.data.model.RecentUnfollowedEntry
+import com.example.data.model.ReminderSettings
+import com.example.data.model.ReportCardData
+import com.example.data.model.SavedHashtagFolder
+import com.example.data.model.SnapshotDiffResult
 import com.example.data.model.SnapshotUiSummary
 import com.example.data.model.SortOrder
 import com.example.data.model.ThemeMode
 import com.example.data.model.ThemePalette
+import com.example.data.model.WarmupPlanState
+import com.example.data.model.computeSafetyScore
 import com.example.data.parser.BuildScriptProcessor
 import com.example.data.parser.InstagramExportParser
 import com.example.data.parser.ScriptBuildOutput
@@ -34,6 +49,20 @@ import com.example.data.parser.ValidationCheckResult
 import com.example.data.repository.ActiveScriptInfo
 import com.example.data.repository.ScriptOverrideStore
 import com.example.data.repository.TakipRepository
+import com.example.data.repository.V3Store
+import com.example.data.model.DetectedMediaItem
+import com.example.data.model.DetectedMediaType
+import com.example.data.model.DownloadedMediaRecord
+import com.example.data.model.GrowthCampaign
+import com.example.data.model.GrowthCampaignType
+import com.example.data.model.DeviceSpeedSnapshot
+import com.example.data.model.PowerToolTab
+import com.example.data.model.QuickContentNote
+import com.example.data.repository.V4Store
+import com.example.util.MediaDownloadManager
+import com.example.util.PerformanceOptimizer
+import com.example.notifications.ReminderScheduler
+import com.example.widget.TakipStatsWidgetProvider
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -89,6 +118,8 @@ data class AnalyzerUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = TakipRepository(application)
+    private val v3Store = V3Store(application)
+    private val v4Store = V4Store(application)
     val scriptStore = ScriptOverrideStore(application)
     val billingManager = BillingManager(application)
     val billingState: StateFlow<BillingUiState> = billingManager.state
@@ -149,6 +180,123 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _legalDialog = MutableStateFlow<Pair<String, String>?>(null)
     val legalDialog: StateFlow<Pair<String, String>?> = _legalDialog.asStateFlow()
+
+    // ---- v3.0 StateFlows ----
+    private val _language = MutableStateFlow(v3Store.loadLanguage())
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    private val _appLock = MutableStateFlow(v3Store.loadAppLock())
+    val appLock: StateFlow<AppLockSettings> = _appLock.asStateFlow()
+
+    private val _isAppLocked = MutableStateFlow(_appLock.value.isEnabled)
+    val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+    private val _profiles = MutableStateFlow(v3Store.loadProfiles())
+    val profiles: StateFlow<List<AccountProfile>> = _profiles.asStateFlow()
+
+    private val _activeProfileId = MutableStateFlow(v3Store.loadActiveProfileId())
+    val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
+
+    private val _hashtagFolders = MutableStateFlow(v3Store.loadHashtagFolders())
+    val hashtagFolders: StateFlow<List<SavedHashtagFolder>> = _hashtagFolders.asStateFlow()
+
+    private val _templates = MutableStateFlow(v3Store.loadTemplates())
+    val templates: StateFlow<List<AutomationTemplate>> = _templates.asStateFlow()
+
+    private val _calendarItems = MutableStateFlow(v3Store.loadCalendarItems())
+    val calendarItems: StateFlow<List<ContentCalendarItem>> = _calendarItems.asStateFlow()
+
+    private val _warmupPlan = MutableStateFlow(v3Store.loadWarmupPlan())
+    val warmupPlan: StateFlow<WarmupPlanState> = _warmupPlan.asStateFlow()
+
+    private val _recentUnfollowed = MutableStateFlow(v3Store.loadRecentUnfollowed())
+    val recentUnfollowed: StateFlow<List<RecentUnfollowedEntry>> = _recentUnfollowed.asStateFlow()
+
+    private val _reminder = MutableStateFlow(v3Store.loadReminder())
+    val reminder: StateFlow<ReminderSettings> = _reminder.asStateFlow()
+
+    private val _gridSlots = MutableStateFlow(v3Store.loadGridSlots())
+    val gridSlots: StateFlow<List<GridPlannerSlot>> = _gridSlots.asStateFlow()
+
+    private val _diffResult = MutableStateFlow<SnapshotDiffResult?>(null)
+    val diffResult: StateFlow<SnapshotDiffResult?> = _diffResult.asStateFlow()
+
+    // ---- v4.0 StateFlows (Media Downloader & Quick Creator Notes) ----
+    private val _mediaRecords = MutableStateFlow(v4Store.loadMediaRecords())
+    val mediaRecords: StateFlow<List<DownloadedMediaRecord>> = _mediaRecords.asStateFlow()
+
+    private val _detectedMedia = MutableStateFlow<List<DetectedMediaItem>>(emptyList())
+    val detectedMedia: StateFlow<List<DetectedMediaItem>> = _detectedMedia.asStateFlow()
+
+    private val _showCapturedMediaSheet = MutableStateFlow(false)
+    val showCapturedMediaSheet: StateFlow<Boolean> = _showCapturedMediaSheet.asStateFlow()
+
+    private val _isDownloadingMedia = MutableStateFlow(false)
+    val isDownloadingMedia: StateFlow<Boolean> = _isDownloadingMedia.asStateFlow()
+
+    private val _mediaDownloadProgress = MutableStateFlow(0)
+    val mediaDownloadProgress: StateFlow<Int> = _mediaDownloadProgress.asStateFlow()
+
+    private val _mediaDownloadStatus = MutableStateFlow("")
+    val mediaDownloadStatus: StateFlow<String> = _mediaDownloadStatus.asStateFlow()
+
+    private val _quickNotes = MutableStateFlow(v4Store.loadNotes())
+    val quickNotes: StateFlow<List<QuickContentNote>> = _quickNotes.asStateFlow()
+
+    // ---- v5.0 Unfollower Tracker StateFlows ----
+    private val _dailyUnfollowCount = MutableStateFlow(v4Store.loadDailyUnfollowCount())
+    val dailyUnfollowCount: StateFlow<Int> = _dailyUnfollowCount.asStateFlow()
+
+    private val _dailyUnfollowLimit = MutableStateFlow(v4Store.loadDailyUnfollowLimit())
+    val dailyUnfollowLimit: StateFlow<Int> = _dailyUnfollowLimit.asStateFlow()
+
+    private val _unfollowedDoneSet = MutableStateFlow(v4Store.loadUnfollowedDoneSet())
+    val unfollowedDoneSet: StateFlow<Set<String>> = _unfollowedDoneSet.asStateFlow()
+
+    private val _accountNotes = MutableStateFlow(v4Store.loadAccountNotes())
+    val accountNotes: StateFlow<Map<String, String>> = _accountNotes.asStateFlow()
+
+    private val _startQueueOnOpen = MutableStateFlow(false)
+    val startQueueOnOpen: StateFlow<Boolean> = _startQueueOnOpen.asStateFlow()
+
+    // ---- v6.0 Follower Growth Suite StateFlows ----
+    private val _growthCampaigns = MutableStateFlow(v4Store.loadGrowthCampaigns())
+    val growthCampaigns: StateFlow<List<GrowthCampaign>> = _growthCampaigns.asStateFlow()
+
+    private val _completedMissionIds = MutableStateFlow(v4Store.loadCompletedMissionIdsToday())
+    val completedMissionIds: StateFlow<Set<String>> = _completedMissionIds.asStateFlow()
+
+    // ---- v8.0 Power Tools & Speed Optimizer StateFlows ----
+    private val _activePowerTab = MutableStateFlow(PowerToolTab.SPEED)
+    val activePowerTab: StateFlow<PowerToolTab> = _activePowerTab.asStateFlow()
+
+    private val _speedSnapshot = MutableStateFlow(DeviceSpeedSnapshot())
+    val speedSnapshot: StateFlow<DeviceSpeedSnapshot> = _speedSnapshot.asStateFlow()
+
+    private val _isBoostingSpeed = MutableStateFlow(false)
+    val isBoostingSpeed: StateFlow<Boolean> = _isBoostingSpeed.asStateFlow()
+
+    private val _lastFreedBytesText = MutableStateFlow("")
+    val lastFreedBytesText: StateFlow<String> = _lastFreedBytesText.asStateFlow()
+
+    private val _checkedAuditIds = MutableStateFlow(v4Store.loadAuditCheckedIds())
+    val checkedAuditIds: StateFlow<Set<String>> = _checkedAuditIds.asStateFlow()
+
+    // ---- Integrated Instagram Login Sheet State (NEVER stores password) ----
+    private val _showInstagramLoginSheet = MutableStateFlow(false)
+    val showInstagramLoginSheet: StateFlow<Boolean> = _showInstagramLoginSheet.asStateFlow()
+
+    private val _rememberedInstagramUsername = MutableStateFlow(v4Store.loadRememberedInstagramUsername())
+    val rememberedInstagramUsername: StateFlow<String> = _rememberedInstagramUsername.asStateFlow()
+
+    private val _isSubmittingLogin = MutableStateFlow(false)
+    val isSubmittingLogin: StateFlow<Boolean> = _isSubmittingLogin.asStateFlow()
+
+    private val _loginStatusMessage = MutableStateFlow("")
+    val loginStatusMessage: StateFlow<String> = _loginStatusMessage.asStateFlow()
+
+    private val _loginStatusIsError = MutableStateFlow(false)
+    val loginStatusIsError: StateFlow<Boolean> = _loginStatusIsError.asStateFlow()
 
     private val _unfollowerScriptInfo = MutableStateFlow(scriptStore.getUnfollowerInfo())
     val unfollowerScriptInfo: StateFlow<ActiveScriptInfo> = _unfollowerScriptInfo.asStateFlow()
@@ -229,6 +377,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val savedScripts: StateFlow<List<SavedScriptEntity>> = repository.savedScripts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val achievements: StateFlow<List<AchievementBadge>> = combine(
+        snapshots,
+        totalLikeCount,
+        totalFollowCount,
+        advancedAnalytics,
+        combine(_automationSettings, whitelist, _calendarItems, _hashtagFolders) { s, wl, cal, hf ->
+            listOf(computeSafetyScore(s).score, wl.size, cal.size, hf.size)
+        }
+    ) { snaps, likes, follows, adv, extras ->
+        v3Store.computeAchievements(
+            snapshotsCount = snaps.size,
+            totalLikes = likes,
+            totalFollows = follows,
+            streakDays = adv.currentStreakDays,
+            safetyScore = extras[0],
+            whitelistSize = extras[1],
+            calendarCount = extras[2],
+            foldersCount = extras[3]
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeSnapshot: StateFlow<SnapshotUiSummary?> = combine(snapshots, _uiState) { list, state ->
         if (list.isEmpty()) null
@@ -374,11 +543,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openProHub(section: AppHubSection = AppHubSection.CATALOG, studioTab: Int? = null) {
         _proHubSection.value = section
         if (studioTab != null) _studioTabIndex.value = studioTab
+        if (section == AppHubSection.POWER_TOOLS) refreshSpeedMetrics()
         _showProHub.value = true
     }
 
     fun selectProHubSection(section: AppHubSection) {
         _proHubSection.value = section
+        if (section == AppHubSection.POWER_TOOLS) refreshSpeedMetrics()
     }
 
     fun selectStudioTab(index: Int) {
@@ -427,12 +598,677 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun buildFullBackupJson(): String {
+        v3Store.markBackupCreated()
         return repository.buildFullBackupJson(
             settings = _automationSettings.value,
             rules = _rules.value,
             whitelist = whitelist.value,
             snapshots = snapshots.value,
             logs = automationLogs.value
+        )
+    }
+
+    fun importBackupJsonFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val (_, text) = repository.readUriAsText(uri)
+            if (text.isNullOrBlank()) {
+                showToast("Yedek dosyası okunamadı.", true)
+                return@launch
+            }
+            val result = repository.importFullBackupJson(text)
+            result.onSuccess { msg ->
+                _automationSettings.value = repository.loadAutomationSettings()
+                _rules.value = repository.loadAutomationRules()
+                _statsRevision.update { it + 1 }
+                showToast(msg, false)
+            }.onFailure { err ->
+                showToast(err.message ?: "Geçersiz yedek dosyası.", true)
+            }
+        }
+    }
+
+    // ---- v3.0 Feature Actions ----
+
+    fun setLanguage(lang: AppLanguage) {
+        v3Store.saveLanguage(lang)
+        _language.value = lang
+        showToast(if (lang == AppLanguage.EN) "Language switched to English" else "Dil Türkçe olarak ayarlandı", false)
+    }
+
+    fun toggleLanguage() {
+        setLanguage(if (_language.value == AppLanguage.TR) AppLanguage.EN else AppLanguage.TR)
+    }
+
+    fun configureAppLockPin(pin: String) {
+        if (pin.length != 4) return
+        val next = _appLock.value.copy(isEnabled = true, pinHash = v3Store.hashPin(pin))
+        v3Store.saveAppLock(next)
+        _appLock.value = next
+        showToast("Uygulama kilidi etkinleştirildi.", false)
+    }
+
+    fun updateAppLock(settings: AppLockSettings) {
+        v3Store.saveAppLock(settings)
+        _appLock.value = settings
+        if (!settings.isEnabled) _isAppLocked.value = false
+    }
+
+    fun verifyPin(pin: String): Boolean {
+        val stored = _appLock.value.pinHash
+        return stored.isNotBlank() && stored == v3Store.hashPin(pin)
+    }
+
+    fun unlockApp() {
+        _isAppLocked.value = false
+    }
+
+    fun lockIfEnabledOnBackground() {
+        if (_appLock.value.isEnabled && _appLock.value.lockOnBackground && isProActive.value) {
+            _isAppLocked.value = true
+        }
+    }
+
+    fun activeProfile(): AccountProfile =
+        _profiles.value.firstOrNull { it.id == _activeProfileId.value }
+            ?: _profiles.value.first()
+
+    fun selectProfile(id: String) {
+        v3Store.saveActiveProfileId(id)
+        _activeProfileId.value = id
+        refreshHomeWidget()
+        val p = activeProfile()
+        showToast("Aktif profil: ${p.name} (@${p.handle})", false)
+    }
+
+    fun addProfile(name: String, handle: String, dailyGoal: Int) {
+        val cleanHandle = handle.trim().removePrefix("@").ifBlank { "hesap" }
+        val newProfile = AccountProfile(name = name.trim(), handle = cleanHandle, dailyGoal = dailyGoal)
+        val updated = _profiles.value + newProfile
+        v3Store.saveProfiles(updated)
+        _profiles.value = updated
+        selectProfile(newProfile.id)
+    }
+
+    fun deleteProfile(id: String) {
+        if (_profiles.value.size <= 1) return
+        val updated = _profiles.value.filterNot { it.id == id }
+        v3Store.saveProfiles(updated)
+        _profiles.value = updated
+        if (_activeProfileId.value == id) {
+            selectProfile(updated.first().id)
+        }
+    }
+
+    fun computeDiff(older: SnapshotUiSummary, newer: SnapshotUiSummary) {
+        viewModelScope.launch {
+            _diffResult.value = repository.computeSnapshotDiff(older, newer)
+        }
+    }
+
+    fun recordOpenedProfile(username: String) {
+        _recentUnfollowed.value = v3Store.recordRecentUnfollowed(username)
+    }
+
+    fun markAccountUnfollowed(username: String) {
+        val key = username.trim().removePrefix("@").lowercase(Locale.ROOT)
+        if (key.isEmpty()) return
+        val updated = _unfollowedDoneSet.value + key
+        if (updated.size != _unfollowedDoneSet.value.size) {
+            _unfollowedDoneSet.value = updated
+            v4Store.saveUnfollowedDoneSet(updated)
+            _dailyUnfollowCount.value = v4Store.incrementDailyUnfollowCount()
+        }
+        _recentUnfollowed.value = v3Store.recordRecentUnfollowed(key)
+    }
+
+    fun unmarkAccountUnfollowed(username: String) {
+        val key = username.trim().removePrefix("@").lowercase(Locale.ROOT)
+        val updated = _unfollowedDoneSet.value - key
+        _unfollowedDoneSet.value = updated
+        v4Store.saveUnfollowedDoneSet(updated)
+    }
+
+    fun resetUnfollowedDoneToday() {
+        _unfollowedDoneSet.value = emptySet()
+        v4Store.saveUnfollowedDoneSet(emptySet())
+        v4Store.resetDailyUnfollowCount()
+        _dailyUnfollowCount.value = 0
+        showToast("Günlük bırakma sayacı sıfırlandı.", false)
+    }
+
+    fun updateDailyUnfollowLimit(limit: Int) {
+        val maxAllowed = if (isProActive.value) 60 else 20
+        val clamped = limit.coerceIn(5, maxAllowed)
+        if (!isProActive.value && limit > 20) {
+            openPaywall(ProFeatureKey.UNFOLLOW_QUEUE)
+            return
+        }
+        _dailyUnfollowLimit.value = clamped
+        v4Store.saveDailyUnfollowLimit(clamped)
+        showToast("Günlük güvenli bırakma hedefi: $clamped", false)
+    }
+
+    fun setAccountNote(username: String, note: String) {
+        val key = username.trim().removePrefix("@").lowercase(Locale.ROOT)
+        if (key.isEmpty()) return
+        val trimmed = note.trim().take(80)
+        val updated = if (trimmed.isEmpty()) {
+            _accountNotes.value - key
+        } else {
+            _accountNotes.value + (key to trimmed)
+        }
+        _accountNotes.value = updated
+        v4Store.saveAccountNotes(updated)
+        showToast(if (trimmed.isEmpty()) "Hesap notu silindi." else "Not kaydedildi: @$key", false)
+    }
+
+    fun consumeStartQueueOnOpen() {
+        _startQueueOnOpen.value = false
+    }
+
+    // ---- v8.0 Power Tools & Real Speed Optimizer Actions ----
+    fun selectPowerTab(tab: PowerToolTab) {
+        _activePowerTab.value = tab
+        if (tab == PowerToolTab.SPEED) {
+            refreshSpeedMetrics()
+        }
+    }
+
+    fun refreshSpeedMetrics() {
+        viewModelScope.launch {
+            _speedSnapshot.value = PerformanceOptimizer.inspectDevice(getApplication())
+        }
+    }
+
+    fun boostAppSpeed() {
+        if (_isBoostingSpeed.value) return
+        viewModelScope.launch {
+            _isBoostingSpeed.value = true
+            val freed = PerformanceOptimizer.clearCachesSafely(getApplication())
+            _speedSnapshot.value = PerformanceOptimizer.inspectDevice(getApplication())
+            _isBoostingSpeed.value = false
+            val text = if (freed > 0L) {
+                "Önbellek temizlendi · ${MediaDownloadManager.formatBytes(freed)} yer açıldı."
+            } else {
+                "Uygulama zaten maksimum hızda · Bellek optimize edildi."
+            }
+            _lastFreedBytesText.value = text
+            showToast(text, false)
+        }
+    }
+
+    fun toggleAuditCheck(id: String) {
+        val next = _checkedAuditIds.value.toMutableSet().apply {
+            if (!add(id)) remove(id)
+        }
+        _checkedAuditIds.value = next
+        v4Store.saveAuditCheckedIds(next)
+    }
+
+    fun resetAuditChecks() {
+        _checkedAuditIds.value = emptySet()
+        v4Store.saveAuditCheckedIds(emptySet())
+        showToast("Kontrol listesi sıfırlandı.", false)
+    }
+
+    // ---- Integrated Instagram Login Sheet Actions ----
+    fun openInstagramLoginSheet() {
+        _loginStatusMessage.value = ""
+        _loginStatusIsError.value = false
+        _isSubmittingLogin.value = false
+        _showInstagramLoginSheet.value = true
+    }
+
+    fun closeInstagramLoginSheet() {
+        _isSubmittingLogin.value = false
+        _loginStatusMessage.value = ""
+        _loginStatusIsError.value = false
+        _showInstagramLoginSheet.value = false
+    }
+
+    fun setRememberedInstagramUsername(username: String, remember: Boolean) {
+        val toSave = if (remember) username.trim() else ""
+        v4Store.saveRememberedInstagramUsername(toSave)
+        _rememberedInstagramUsername.value = toSave
+    }
+
+    fun updateLoginFlowStatus(submitting: Boolean, message: String, isError: Boolean) {
+        _isSubmittingLogin.value = submitting
+        _loginStatusMessage.value = message
+        _loginStatusIsError.value = isError
+    }
+
+    // ---- v6.0 Follower Growth Suite Actions ----
+    fun addGrowthCampaign(target: String, type: GrowthCampaignType, dailyGoal: Int, note: String) {
+        val clean = target.trim().removePrefix("@").removePrefix("#")
+        if (clean.isEmpty()) return
+        if (!isProActive.value && _growthCampaigns.value.size >= 2) {
+            openPaywall(ProFeatureKey.GROWTH_SUITE)
+            return
+        }
+        val item = GrowthCampaign(
+            target = clean,
+            type = type,
+            dailyGoal = dailyGoal.coerceIn(5, if (isProActive.value) 45 else 20),
+            note = note.trim()
+        )
+        val updated = listOf(item) + _growthCampaigns.value
+        _growthCampaigns.value = updated
+        v4Store.saveGrowthCampaigns(updated)
+        showToast("Büyüme kampanyası eklendi: ${if (type == GrowthCampaignType.TARGET_ACCOUNT) "@" else "#"}$clean", false)
+    }
+
+    fun toggleGrowthCampaignActive(id: String) {
+        val updated = _growthCampaigns.value.map {
+            if (it.id == id) it.copy(isActive = !it.isActive) else it
+        }
+        _growthCampaigns.value = updated
+        v4Store.saveGrowthCampaigns(updated)
+    }
+
+    fun deleteGrowthCampaign(id: String) {
+        val updated = _growthCampaigns.value.filterNot { it.id == id }
+        _growthCampaigns.value = updated
+        v4Store.saveGrowthCampaigns(updated)
+    }
+
+    fun toggleGrowthMission(missionId: String) {
+        val current = _completedMissionIds.value
+        val updated = if (current.contains(missionId)) current - missionId else current + missionId
+        _completedMissionIds.value = updated
+        v4Store.saveCompletedMissionIdsToday(updated)
+    }
+
+    fun launchGrowthCampaignInAutomation(campaign: GrowthCampaign) {
+        val current = _automationSettings.value
+        if (campaign.type == GrowthCampaignType.TARGET_ACCOUNT) {
+            if (!isProActive.value) {
+                openPaywall(ProFeatureKey.PROFILE_FOLLOW)
+                return
+            }
+            updateAutomationSettings(
+                current.copy(
+                    mode = AutomationMode.PROFILE_FOLLOW,
+                    targetUsername = campaign.target,
+                    sessionLimit = campaign.dailyGoal.coerceIn(5, 45)
+                )
+            )
+        } else {
+            if (!isProActive.value) {
+                openPaywall(ProFeatureKey.REELS_EXPLORE_AUTO)
+                return
+            }
+            updateAutomationSettings(
+                current.copy(
+                    mode = AutomationMode.EXPLORE,
+                    targetHashtag = campaign.target,
+                    sessionLimit = campaign.dailyGoal.coerceIn(5, 45)
+                )
+            )
+        }
+        closeProHub()
+        selectDestination(AppDestination.AUTOMATION)
+        showToast("Kampanya otomasyona aktarıldı: ${campaign.target}", false)
+    }
+
+    fun clearRecentUnfollowed() {
+        v3Store.clearRecentUnfollowed()
+        _recentUnfollowed.value = emptyList()
+    }
+
+    fun updateWarmupPlan(plan: WarmupPlanState) {
+        v3Store.saveWarmupPlan(plan)
+        _warmupPlan.value = plan
+    }
+
+    fun applyWarmupLimit(limit: Int) {
+        updateAutomationSettings(_automationSettings.value.copy(dailyLimit = limit.coerceIn(5, 200)))
+        showToast("Isınma modu günlük limiti uygulandı: $limit", false)
+    }
+
+    fun applyTemplate(tpl: AutomationTemplate) {
+        val current = _automationSettings.value
+        updateAutomationSettings(
+            current.copy(
+                mode = tpl.mode,
+                sessionLimit = tpl.sessionLimit,
+                dailyLimit = tpl.dailyLimit,
+                minDelaySec = tpl.minDelaySec,
+                maxDelaySec = tpl.maxDelaySec,
+                autoBreakEnabled = tpl.autoBreakEnabled,
+                breakEveryN = tpl.breakEveryN,
+                breakDurationSec = tpl.breakDurationSec
+            )
+        )
+        showToast("\"${tpl.name}\" şablonu uygulandı.", false)
+    }
+
+    fun saveCurrentAsTemplate(name: String) {
+        val s = _automationSettings.value
+        val tpl = AutomationTemplate(
+            name = name,
+            description = "${s.mode.name} · özel kayıt",
+            mode = s.mode,
+            sessionLimit = s.sessionLimit,
+            dailyLimit = s.dailyLimit,
+            minDelaySec = s.minDelaySec,
+            maxDelaySec = s.maxDelaySec,
+            autoBreakEnabled = s.autoBreakEnabled,
+            breakEveryN = s.breakEveryN,
+            breakDurationSec = s.breakDurationSec,
+            isBuiltIn = false
+        )
+        val updated = _templates.value + tpl
+        v3Store.saveCustomTemplates(updated)
+        _templates.value = updated
+        showToast("\"$name\" şablonu kaydedildi.", false)
+    }
+
+    fun deleteTemplate(id: String) {
+        val updated = _templates.value.filterNot { it.id == id && !it.isBuiltIn }
+        v3Store.saveCustomTemplates(updated)
+        _templates.value = updated
+    }
+
+    fun addHashtagFolder(name: String, tags: List<String>) {
+        val updated = _hashtagFolders.value + SavedHashtagFolder(name = name, tags = tags)
+        v3Store.saveHashtagFolders(updated)
+        _hashtagFolders.value = updated
+    }
+
+    fun rotateHashtagFolder(id: String) {
+        val updated = _hashtagFolders.value.map { f ->
+            if (f.id == id) f.copy(tags = f.tags.shuffled(), rotationIndex = f.rotationIndex + 1) else f
+        }
+        v3Store.saveHashtagFolders(updated)
+        _hashtagFolders.value = updated
+        showToast("Hashtag sırası karıştırıldı.", false)
+    }
+
+    fun deleteHashtagFolder(id: String) {
+        val updated = _hashtagFolders.value.filterNot { it.id == id }
+        v3Store.saveHashtagFolders(updated)
+        _hashtagFolders.value = updated
+    }
+
+    fun addCalendarItem(title: String, postType: ContentPostType, dayOfWeek: Int, hour: Int, note: String) {
+        val updated = _calendarItems.value + ContentCalendarItem(
+            title = title,
+            postType = postType,
+            dayOfWeek = dayOfWeek,
+            hour = hour,
+            captionNote = note
+        )
+        v3Store.saveCalendarItems(updated)
+        _calendarItems.value = updated
+    }
+
+    fun toggleCalendarDone(id: String) {
+        val updated = _calendarItems.value.map { if (it.id == id) it.copy(isDone = !it.isDone) else it }
+        v3Store.saveCalendarItems(updated)
+        _calendarItems.value = updated
+    }
+
+    fun deleteCalendarItem(id: String) {
+        val updated = _calendarItems.value.filterNot { it.id == id }
+        v3Store.saveCalendarItems(updated)
+        _calendarItems.value = updated
+    }
+
+    fun updateReminder(settings: ReminderSettings) {
+        v3Store.saveReminder(settings)
+        _reminder.value = settings
+        val ctx = getApplication<Application>()
+        if (settings.isEnabled) {
+            ReminderScheduler.scheduleDaily(ctx, settings.hour, settings.minute, settings.note)
+            showToast(String.format(Locale.US, "Günlük hatırlatıcı kuruldu: %02d:%02d", settings.hour, settings.minute), false)
+        } else {
+            ReminderScheduler.cancel(ctx)
+            showToast("Günlük hatırlatıcı kapatıldı.", false)
+        }
+    }
+
+    fun importGridPhotos(uris: List<Uri>) {
+        viewModelScope.launch {
+            _gridSlots.value = v3Store.importGridPhotos(uris, _gridSlots.value)
+            showToast("Görseller 9'lu vitrine eklendi.", false)
+        }
+    }
+
+    fun swapGridSlots(fromIndex: Int, toIndex: Int) {
+        _gridSlots.value = v3Store.swapGridSlots(_gridSlots.value, fromIndex, toIndex)
+    }
+
+    fun clearGridSlot(index: Int) {
+        _gridSlots.value = v3Store.clearGridSlot(_gridSlots.value, index)
+    }
+
+    fun refreshHomeWidget(notify: Boolean = false) {
+        val profile = activeProfile()
+        TakipStatsWidgetProvider.saveAndRefresh(
+            context = getApplication(),
+            unfollowersCount = snapshots.value.firstOrNull()?.unfollowersCount ?: 0,
+            dailyLikes = dailyLikeCount.value,
+            dailyFollows = dailyFollowCount.value,
+            safetyScore = computeSafetyScore(_automationSettings.value).score,
+            profileName = profile.name
+        )
+        if (notify) {
+            showToast("Ana ekran widget'ı güncellendi.", false)
+        }
+    }
+
+    // ---- v7.0 Media Downloader & Vault Actions ----
+    fun handleDetectedMediaJson(rawJson: String) {
+        var diagnostic = ""
+        val parsed = runCatching {
+            val trimmed = rawJson.trim()
+            val arr = if (trimmed.startsWith("{")) {
+                val root = org.json.JSONObject(trimmed)
+                diagnostic = root.optString("diagnostic", "")
+                root.optJSONArray("items") ?: org.json.JSONArray()
+            } else {
+                org.json.JSONArray(trimmed)
+            }
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val url = o.optString("url")
+                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                        val typeStr = o.optString("type").uppercase(Locale.ROOT)
+                        add(
+                            DetectedMediaItem(
+                                url = url,
+                                type = if (typeStr == "VIDEO") DetectedMediaType.VIDEO else DetectedMediaType.IMAGE,
+                                author = o.optString("author"),
+                                caption = o.optString("caption"),
+                                width = o.optInt("width", 0),
+                                height = o.optInt("height", 0),
+                                isSelected = true,
+                                posterUrl = o.optString("posterUrl", ""),
+                                sourceLabel = o.optString("sourceLabel", "")
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        _detectedMedia.value = parsed
+        _mediaDownloadStatus.value = diagnostic.ifBlank {
+            if (parsed.isEmpty()) "Bu sayfada indirilebilir medya bulunamadı." else "${parsed.size} medya yakalandı."
+        }
+        _showCapturedMediaSheet.value = true
+    }
+
+    fun closeCapturedMediaSheet() {
+        _showCapturedMediaSheet.value = false
+    }
+
+    fun toggleDetectedMediaSelection(id: String) {
+        _detectedMedia.update { list ->
+            list.map { if (it.id == id) it.copy(isSelected = !it.isSelected) else it }
+        }
+    }
+
+    fun selectAllDetectedMedia(selected: Boolean) {
+        _detectedMedia.update { list -> list.map { it.copy(isSelected = selected) } }
+    }
+
+    fun downloadSelectedMedia() {
+        val selected = _detectedMedia.value.filter { it.isSelected }
+        if (selected.isEmpty() || _isDownloadingMedia.value) return
+        executeMediaBatch(selected)
+    }
+
+    fun retryFailedMedia() {
+        val failed = _detectedMedia.value.filter { it.lastError.isNotBlank() }
+        if (failed.isEmpty() || _isDownloadingMedia.value) return
+        executeMediaBatch(failed)
+    }
+
+    private fun executeMediaBatch(targets: List<DetectedMediaItem>) {
+        viewModelScope.launch {
+            _isDownloadingMedia.value = true
+            _mediaDownloadProgress.value = 0
+            var success = 0
+            var failed = 0
+            var firstError = ""
+            val newRecords = mutableListOf<DownloadedMediaRecord>()
+            val errorById = mutableMapOf<String, String>()
+
+            targets.forEachIndexed { idx, item ->
+                _mediaDownloadStatus.value = "İndiriliyor (${idx + 1}/${targets.size})…"
+                val res = MediaDownloadManager.downloadMedia(getApplication(), item) { pct ->
+                    val overall = (((idx * 100) + pct) / targets.size).coerceIn(0, 100)
+                    _mediaDownloadProgress.value = overall
+                }
+                res.onSuccess { rec ->
+                    success += 1
+                    newRecords.add(rec)
+                    errorById[item.id] = ""
+                }.onFailure { err ->
+                    failed += 1
+                    val errText = err.message ?: "İndirilemedi"
+                    errorById[item.id] = errText
+                    if (firstError.isBlank()) firstError = errText
+                }
+            }
+
+            _detectedMedia.update { list ->
+                list.map { item ->
+                    val e = errorById[item.id]
+                    if (e != null) item.copy(lastError = e) else item
+                }
+            }
+
+            if (newRecords.isNotEmpty()) {
+                val updated = newRecords.reversed() + _mediaRecords.value
+                v4Store.saveMediaRecords(updated)
+                _mediaRecords.value = updated
+            }
+            _isDownloadingMedia.value = false
+            _mediaDownloadProgress.value = if (success > 0) 100 else 0
+            val msg = when {
+                failed == 0 -> "$success medya Galeriye kaydedildi."
+                success == 0 -> firstError.ifBlank { "Medya indirilemedi." }
+                else -> "$success kaydedildi, $failed başarısız ($firstError)"
+            }
+            _mediaDownloadStatus.value = msg
+            showToast(msg, failed > 0 && success == 0)
+        }
+    }
+
+    fun downloadDirectMediaUrl(url: String, type: DetectedMediaType) {
+        if (_isDownloadingMedia.value) return
+        val cleaned = MediaDownloadManager.cleanTrackingParams(url.trim())
+        viewModelScope.launch {
+            _isDownloadingMedia.value = true
+            _mediaDownloadProgress.value = 0
+            _mediaDownloadStatus.value = "Bağlantıdan indiriliyor…"
+            val res = MediaDownloadManager.downloadMedia(
+                context = getApplication(),
+                item = DetectedMediaItem(url = cleaned, type = type, author = "direct")
+            ) { pct ->
+                _mediaDownloadProgress.value = pct
+            }
+            _isDownloadingMedia.value = false
+            res.onSuccess { rec ->
+                val updated = listOf(rec) + _mediaRecords.value
+                v4Store.saveMediaRecords(updated)
+                _mediaRecords.value = updated
+                _mediaDownloadProgress.value = 100
+                _mediaDownloadStatus.value = "Galeriye kaydedildi: ${rec.fileName}"
+                showToast("Medya Galeriye kaydedildi.", false)
+            }.onFailure { err ->
+                val msg = err.message ?: "İndirme başarısız oldu."
+                _mediaDownloadStatus.value = msg
+                showToast(msg, true)
+            }
+        }
+    }
+
+    fun deleteMediaRecord(record: DownloadedMediaRecord) {
+        MediaDownloadManager.deleteRecordMedia(getApplication(), record)
+        val updated = _mediaRecords.value.filterNot { it.id == record.id }
+        v4Store.saveMediaRecords(updated)
+        _mediaRecords.value = updated
+        showToast("Medya kaydı silindi.", false)
+    }
+
+    fun cleanMissingMediaRecords() {
+        val ctx = getApplication<Application>()
+        val existing = _mediaRecords.value.filter { MediaDownloadManager.recordExists(ctx, it) }
+        val removed = _mediaRecords.value.size - existing.size
+        if (removed > 0) {
+            v4Store.saveMediaRecords(existing)
+            _mediaRecords.value = existing
+            showToast("$removed eksik/silinmiş kayıt arşivden temizlendi.", false)
+        } else {
+            showToast("Tüm arşiv dosyaları sağlam görünüyor.", false)
+        }
+    }
+
+    fun clearAllMediaRecords() {
+        val ctx = getApplication<Application>()
+        _mediaRecords.value.forEach { MediaDownloadManager.deleteRecordMedia(ctx, it) }
+        v4Store.saveMediaRecords(emptyList())
+        _mediaRecords.value = emptyList()
+        _mediaDownloadStatus.value = ""
+        showToast("İndirilenler arşivi temizlendi.", false)
+    }
+
+    fun addQuickNote(title: String, body: String, category: String) {
+        val note = QuickContentNote(title = title.trim(), body = body.trim(), category = category)
+        val updated = listOf(note) + _quickNotes.value
+        v4Store.saveNotes(updated)
+        _quickNotes.value = updated
+    }
+
+    fun toggleQuickNotePin(id: String) {
+        val updated = _quickNotes.value.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }
+        v4Store.saveNotes(updated)
+        _quickNotes.value = updated
+    }
+
+    fun deleteQuickNote(id: String) {
+        val updated = _quickNotes.value.filterNot { it.id == id }
+        v4Store.saveNotes(updated)
+        _quickNotes.value = updated
+    }
+
+    fun buildReportCardData(): ReportCardData {
+        val profile = activeProfile()
+        val adv = advancedAnalytics.value
+        return ReportCardData(
+            profileName = profile.name,
+            handle = profile.handle,
+            likes30Days = adv.last30DaysLikes,
+            follows30Days = adv.last30DaysFollows,
+            streakDays = adv.currentStreakDays,
+            latestUnfollowers = snapshots.value.firstOrNull()?.unfollowersCount ?: 0,
+            safetyScore = computeSafetyScore(_automationSettings.value).score,
+            peakHour = adv.peakHour
         )
     }
 
@@ -486,10 +1322,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openScanResultsSheet() {
+        _startQueueOnOpen.value = false
+        _showScanResultsSheet.value = true
+    }
+
+    fun openScanResultsWithFilter(initialFilter: FilterTab, openQueue: Boolean = false) {
+        _uiState.update { it.copy(selectedFilter = initialFilter) }
+        _startQueueOnOpen.value = openQueue
         _showScanResultsSheet.value = true
     }
 
     fun closeScanResultsSheet() {
+        _startQueueOnOpen.value = false
         _showScanResultsSheet.value = false
     }
 
@@ -755,10 +1599,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sessionStoryLikes = 0,
             sessionFollows = 0,
             sessionSkipped = 0,
+            sessionErrors = 0,
+            sessionStartedAtMillis = System.currentTimeMillis(),
+            lastStage = "Başlatıldı",
             statusText = when (mode) {
                 AutomationMode.STORIES -> "Instagram açılıyor ve hikayeler başlatılıyor…"
                 AutomationMode.COMBO -> "Kombine mod: Hikayeler başlatılıyor…"
                 AutomationMode.PROFILE_FOLLOW -> "Profil açılıyor ve takip başlatılıyor…"
+                AutomationMode.REELS -> "Reels akışı açılıyor…"
+                AutomationMode.EXPLORE -> "Keşfet / etiket sayfası açılıyor…"
                 AutomationMode.FEED -> "Instagram ana sayfasına geçiliyor…"
             },
             nextActionSeconds = 0,

@@ -1,8 +1,14 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +38,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
@@ -38,6 +47,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
@@ -47,29 +57,36 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -86,6 +103,7 @@ import com.example.data.model.AutomationMode
 import com.example.data.model.AutomationPreset
 import com.example.data.model.AutomationRuntimeState
 import com.example.data.model.AutomationSettings
+import com.example.data.model.AutomationTemplate
 import com.example.data.model.DailyActivityPoint
 import com.example.data.model.ProFeatureKey
 import com.example.data.model.ProfileFollowTarget
@@ -95,6 +113,8 @@ import com.example.ui.components.SafetyScoreCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.WeeklyActivityChartCard
 import com.example.ui.components.formatEpochMillis
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -111,9 +131,11 @@ fun AutomationScreen(
     whitelist: Set<String>,
     logs: List<AutomationLogItem>,
     weeklyActivity: List<DailyActivityPoint>,
+    templates: List<AutomationTemplate> = emptyList(),
     isProActive: Boolean,
     onSettingsChange: (AutomationSettings) -> Unit,
     onApplyPreset: (AutomationPreset) -> Unit,
+    onApplyTemplate: (AutomationTemplate) -> Unit = {},
     onAddWhitelist: (String) -> Unit,
     onRemoveWhitelist: (String) -> Unit,
     onStart: () -> Unit,
@@ -124,6 +146,7 @@ fun AutomationScreen(
     onExportLogsCsv: () -> Unit,
     onOpenPaywall: (ProFeatureKey) -> Unit,
     onOpenProHub: () -> Unit,
+    onOpenMediaVault: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isFollowMode = settings.mode == AutomationMode.PROFILE_FOLLOW
@@ -131,176 +154,325 @@ fun AutomationScreen(
     val activeDailyUsed = if (isFollowMode) dailyFollowsUsed else dailyLikesUsed
     val activeSessionUsed = if (isFollowMode) runtime.sessionFollows else runtime.sessionLikes
     val activeTotalAllTime = if (isFollowMode) totalFollowsAllTime else totalLikesAllTime
-    val rawProgress = if (settings.dailyLimit > 0) {
+    val dailyRatio = if (settings.dailyLimit > 0) {
         (activeDailyUsed.toFloat() / settings.dailyLimit.toFloat()).coerceIn(0f, 1f)
     } else 0f
-    val animatedProgress by animateFloatAsState(
-        targetValue = rawProgress,
-        animationSpec = spring(),
-        label = "daily_ring_progress"
-    )
+    val sessionRatio = if (settings.sessionLimit > 0) {
+        (activeSessionUsed.toFloat() / settings.sessionLimit.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    val animDaily by animateFloatAsState(dailyRatio, spring(), label = "daily_ring")
+    val animSession by animateFloatAsState(sessionRatio, spring(), label = "session_ring")
     val reachedDailyLimit = activeDailyUsed >= settings.dailyLimit
-    val nearDailyLimit = !reachedDailyLimit && rawProgress >= 0.8f
+    val nearDailyLimit = !reachedDailyLimit && dailyRatio >= 0.8f
+
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(runtime.isRunning) {
+        while (runtime.isRunning) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+
+    val elapsedSec = if (runtime.isRunning && runtime.sessionStartedAtMillis > 0L) {
+        ((nowMillis - runtime.sessionStartedAtMillis) / 1000L).coerceAtLeast(1L)
+    } else 0L
+    val ratePerMin = if (elapsedSec >= 10L && activeSessionUsed > 0) {
+        (activeSessionUsed * 60f / elapsedSec.toFloat())
+    } else {
+        val avgDelay = (settings.minDelaySec + settings.maxDelaySec) / 2f + if (settings.mode == AutomationMode.REELS) settings.dwellBeforeLikeSec else 0
+        if (avgDelay > 0f) 60f / avgDelay else 0f
+    }
+    val remainingCount = (settings.sessionLimit - activeSessionUsed).coerceAtLeast(0)
+    val etaSeconds = if (ratePerMin > 0.1f && remainingCount > 0) {
+        ((remainingCount / ratePerMin) * 60f).toInt()
+    } else 0
+
+    val pulseTransition = rememberInfiniteTransition(label = "live_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulse_scale"
+    )
 
     var whitelistExpanded by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(false) }
     var newWhitelistInput by remember { mutableStateOf("") }
+    var logFilter by remember { mutableStateOf("Tümü") }
+
+    val filteredLogs = remember(logs, logFilter) {
+        when (logFilter) {
+            "Beğeni" -> logs.filter { it.eventType == AutomationEventType.FEED_LIKE || it.eventType == AutomationEventType.STORY_LIKE }
+            "Takip" -> logs.filter { it.eventType == AutomationEventType.FOLLOW }
+            "Atlanan" -> logs.filter { it.eventType == AutomationEventType.SKIPPED_WHITELIST }
+            "Uyarı" -> logs.filter { it.eventType == AutomationEventType.LIMIT_REACHED || it.eventType == AutomationEventType.BLOCKED || it.eventType == AutomationEventType.ERROR }
+            else -> logs
+        }
+    }
 
     val heroGradient = Brush.linearGradient(
-        listOf(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.secondary
-        )
+        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
     )
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Modern Hero Ring Stats Card
-        item(key = "hero_stats") {
+        // 1. Modern Mission-Control Cockpit Card
+        item(key = "hero_cockpit") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(26.dp))
                     .background(
-                        Brush.verticalGradient(
+                        Brush.linearGradient(
                             listOf(
                                 MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.surface,
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
                             )
                         )
                     )
                     .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(24.dp)
+                        width = 1.dp,
+                        color = if (runtime.isRunning) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(26.dp)
                     )
                     .padding(18.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    val ringTrack = MaterialTheme.colorScheme.surfaceVariant
-                    val ringStart = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    val ringEnd = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
-
-                    Box(
-                        modifier = Modifier.size(106.dp),
-                        contentAlignment = Alignment.Center
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Header Status Strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val stroke = 10.dp.toPx()
-                            drawArc(
-                                color = ringTrack,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .scale(if (runtime.isRunning && !runtime.isPaused) pulseScale else 1f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            reachedDailyLimit -> MaterialTheme.colorScheme.error
+                                            runtime.isRunning && runtime.isPaused -> MaterialTheme.colorScheme.secondary
+                                            runtime.isRunning -> MaterialTheme.colorScheme.tertiary
+                                            else -> MaterialTheme.colorScheme.primary
+                                        }
+                                    )
                             )
-                            drawArc(
-                                brush = Brush.sweepGradient(listOf(ringStart, ringEnd, ringStart)),
-                                startAngle = -90f,
-                                sweepAngle = animatedProgress * 360f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            Text(
+                                text = when {
+                                    runtime.isRunning && runtime.isOnBreak -> "AKILLI MOLA AKTİF"
+                                    runtime.isRunning && runtime.isPaused -> "DURAKLATILDI"
+                                    runtime.isRunning -> "CANLI ÇALIŞIYOR"
+                                    reachedDailyLimit -> "GÜNLÜK LİMİT DOLDU"
+                                    else -> "OTOMASYON STÜDYOSU"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                        ) {
                             Text(
-                                text = "$activeDailyUsed",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "/ ${settings.dailyLimit}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Toplam $activeTotalAllTime",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    // Concentric Dual Ring + Telemetry Metrics
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isFollowMode) "Günlük Takip" else "Günlük Beğeni",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                        val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        val primaryRingStart = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        val primaryRingEnd = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                        val sessionRingColor = MaterialTheme.colorScheme.tertiary
+
+                        Box(modifier = Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val outerStroke = 10.dp.toPx()
+                                val innerInset = 15.dp.toPx()
+                                val innerStroke = 6.dp.toPx()
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(outerStroke, cap = StrokeCap.Round)
                                 )
-                                Text(
-                                    text = when {
-                                        runtime.isRunning && runtime.isPaused -> "Duraklatıldı"
-                                        runtime.isRunning -> "Aktif · Arka plan açık"
-                                        reachedDailyLimit -> "Günlük limit doldu"
-                                        nearDailyLimit -> "Limite yaklaşıldı"
-                                        else -> "Arka planda çalışmaya hazır"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = when {
-                                        reachedDailyLimit -> MaterialTheme.colorScheme.error
-                                        runtime.isRunning -> MaterialTheme.colorScheme.primary
-                                        nearDailyLimit -> MaterialTheme.colorScheme.secondary
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                drawArc(
+                                    brush = Brush.sweepGradient(listOf(primaryRingStart, primaryRingEnd, primaryRingStart)),
+                                    startAngle = -90f,
+                                    sweepAngle = animDaily * 360f,
+                                    useCenter = false,
+                                    style = Stroke(outerStroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = trackColor.copy(alpha = 0.6f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset),
+                                    size = androidx.compose.ui.geometry.Size(size.width - innerInset * 2, size.height - innerInset * 2),
+                                    style = Stroke(innerStroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = sessionRingColor,
+                                    startAngle = -90f,
+                                    sweepAngle = animSession * 360f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset),
+                                    size = androidx.compose.ui.geometry.Size(size.width - innerInset * 2, size.height - innerInset * 2),
+                                    style = Stroke(innerStroke, cap = StrokeCap.Round)
                                 )
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "Toplam $activeTotalAllTime",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    text = "$activeDailyUsed",
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (reachedDailyLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "/ ${settings.dailyLimit} gün",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        if (isFollowMode) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatChip("Takip", dailyFollowsUsed.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                                StatChip("Beğeni", dailyLikesUsed.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CockpitMetric("Oturum", "$activeSessionUsed/${settings.sessionLimit}", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                                CockpitMetric("Hız/dk", String.format(Locale.US, "%.1f", ratePerMin), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                             }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatChip("Gönderi", dailyFeedLikes.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                StatChip("Hikaye", dailyStoryLikes.toString(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CockpitMetric(
+                                    label = if (runtime.isRunning) "Kalan Süre" else "Tahmini",
+                                    value = formatDurationShort(etaSeconds),
+                                    accent = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CockpitMetric(
+                                    label = if (isFollowMode) "Takip" else "Skor",
+                                    value = if (isFollowMode) dailyFollowsUsed.toString() else "${safetyScore.score}/100",
+                                    accent = if (safetyScore.score >= 80) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
+                    }
+
+                    // Action Breakdown Pill Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BreakdownChip("Gönderi", "$dailyFeedLikes", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        BreakdownChip("Hikaye", "$dailyStoryLikes", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                        BreakdownChip("Takip", "$dailyFollowsUsed", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                        BreakdownChip("Atlanan", "${runtime.sessionSkipped}", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                    }
+
+                    // Active Stage Progress Timeline
+                    if (runtime.isRunning) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            StatChip("Oturum", "$activeSessionUsed/${settings.sessionLimit}", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                            StatChip("Atlanan", runtime.sessionSkipped.toString(), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                            val stagePrefix = if (runtime.comboPhase.isNotBlank()) "[${runtime.comboPhase}] " else ""
+                            Text(
+                                text = "$stagePrefix${runtime.statusText}" +
+                                    if (runtime.nextActionSeconds > 0 && !runtime.isPaused) " (${runtime.nextActionSeconds} sn)" else "",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = formatDurationShort(elapsedSec.toInt()),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Account Safety Score Card
-        item(key = "safety_score") {
-            SafetyScoreCard(scoreInfo = safetyScore)
+        // 2. Quick Media Downloader Shortcut Banner
+        item(key = "media_downloader_shortcut") {
+            Surface(
+                onClick = onOpenMediaVault,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                    .testTag("open_media_vault_from_auto")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HD Resim & Video İndirici",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Gönderi, Reels ve hikayeleri galeriye kaydet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Medya indiriciyi aç",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
-        // Daily Limit Warning Banner
+        // 3. Limit Warning Banner
         item(key = "limit_warning") {
             AnimatedVisibility(visible = reachedDailyLimit || nearDailyLimit || runtime.limitWarning != null) {
                 val isCritical = reachedDailyLimit
@@ -335,158 +507,7 @@ fun AutomationScreen(
             }
         }
 
-        // Modern Mode Cards (Gönderiler, Hikayeler, Profil Takip)
-        item(key = "mode_cards") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ModeSelectCard(
-                        title = "Gönderiler",
-                        subtitle = "Ana sayfayı aç & beğen",
-                        icon = Icons.Filled.Favorite,
-                        selected = settings.mode == AutomationMode.FEED,
-                        enabled = !runtime.isRunning,
-                        accent = MaterialTheme.colorScheme.primary,
-                        onClick = { onSettingsChange(settings.copy(mode = AutomationMode.FEED)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_mode_feed")
-                    )
-                    ModeSelectCard(
-                        title = "Hikayeler",
-                        subtitle = "Hikayeyi aç & beğen",
-                        icon = Icons.Filled.AutoAwesome,
-                        selected = settings.mode == AutomationMode.STORIES,
-                        enabled = !runtime.isRunning,
-                        accent = MaterialTheme.colorScheme.secondary,
-                        onClick = { onSettingsChange(settings.copy(mode = AutomationMode.STORIES)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_mode_stories")
-                    )
-                }
-
-                // Second Row: Combo Smart Mode + Profile Auto-Follow
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ModeSelectCard(
-                        title = "Kombine Mod",
-                        subtitle = "Hikaye + gönderi",
-                        icon = Icons.Filled.Bolt,
-                        selected = settings.mode == AutomationMode.COMBO,
-                        enabled = !runtime.isRunning,
-                        accent = MaterialTheme.colorScheme.primary,
-                        showProBadge = true,
-                        isProLocked = !isProActive,
-                        onClick = {
-                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.COMBO))
-                            else onOpenPaywall(ProFeatureKey.COMBO_MODE)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_mode_combo")
-                    )
-                    ModeSelectCard(
-                        title = "Profil Takip",
-                        subtitle = "Takipçi / takip edilen",
-                        icon = Icons.Filled.PersonAdd,
-                        selected = settings.mode == AutomationMode.PROFILE_FOLLOW,
-                        enabled = !runtime.isRunning,
-                        accent = MaterialTheme.colorScheme.tertiary,
-                        showProBadge = true,
-                        isProLocked = !isProActive,
-                        onClick = {
-                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.PROFILE_FOLLOW))
-                            else onOpenPaywall(ProFeatureKey.PROFILE_FOLLOW)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_mode_profile_follow")
-                    )
-                }
-
-                AnimatedVisibility(visible = settings.mode == AutomationMode.PROFILE_FOLLOW) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Hedef Liste Seçimi",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ProfileFollowTarget.entries.forEach { target ->
-                                    val selected = settings.followTarget == target
-                                    Surface(
-                                        onClick = { if (!runtime.isRunning) onSettingsChange(settings.copy(followTarget = target)) },
-                                        shape = CircleShape,
-                                        color = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainer,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("follow_target_${target.name.lowercase()}")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                            Text(
-                                                text = target.label,
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                                                color = if (selected) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = settings.targetUsername,
-                                onValueChange = { raw ->
-                                    onSettingsChange(settings.copy(targetUsername = raw.trim().removePrefix("@")))
-                                },
-                                enabled = !runtime.isRunning,
-                                label = { Text("Hedef kullanıcı adı (opsiyonel)") },
-                                placeholder = {
-                                    Text(
-                                        if (detectedProfileUsername != null) "Açık profil: @$detectedProfileUsername"
-                                        else "orn_kullanici"
-                                    )
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("follow_target_username_input")
-                            )
-                            Text(
-                                text = if (detectedProfileUsername != null) {
-                                    "Boş bırakırsanız Tara'da açık olan @$detectedProfileUsername profili kullanılır."
-                                } else {
-                                    "Bir kullanıcı adı yazın veya önce Tara sekmesinden hedef kişinin profilini açın."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Primary Action Controls
+        // 4. Primary Action Controls (Start / Pause / Stop / Open Browser)
         item(key = "controls") {
             if (!runtime.isRunning) {
                 Row(
@@ -503,12 +524,7 @@ fun AutomationScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .background(
                                 if (reachedDailyLimit) {
-                                    Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.surfaceVariant,
-                                            MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                    )
+                                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
                                 } else heroGradient
                             )
                             .testTag("start_automation_button")
@@ -539,11 +555,7 @@ fun AutomationScreen(
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .size(56.dp)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(18.dp)
-                            )
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
                             .testTag("go_live_webview_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -556,82 +568,267 @@ fun AutomationScreen(
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPauseToggle,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .testTag("pause_automation_button")
+                    ) {
+                        Icon(
+                            imageVector = if (runtime.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (runtime.isPaused) "Devam Et" else "Duraklat")
+                    }
+                    Button(
+                        onClick = onStop,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .testTag("stop_automation_button")
+                    ) {
+                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Durdur")
+                    }
+                }
+            }
+        }
+
+        // 5. Modern 6-Mode Studio Grid (FEED, STORIES, COMBO, PROFILE_FOLLOW, REELS, EXPLORE)
+        item(key = "mode_cards") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Otomasyon Modu (6 Mod)",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModeSelectCard(
+                        title = "Gönderiler",
+                        subtitle = "Ana sayfa akışı",
+                        icon = Icons.Filled.Favorite,
+                        selected = settings.mode == AutomationMode.FEED,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = { onSettingsChange(settings.copy(mode = AutomationMode.FEED)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_feed")
+                    )
+                    ModeSelectCard(
+                        title = "Hikayeler",
+                        subtitle = "Hikaye aç & beğen",
+                        icon = Icons.Filled.AutoAwesome,
+                        selected = settings.mode == AutomationMode.STORIES,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onClick = { onSettingsChange(settings.copy(mode = AutomationMode.STORIES)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_stories")
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModeSelectCard(
+                        title = "Kombine Mod",
+                        subtitle = "Hikaye + gönderi",
+                        icon = Icons.Filled.Bolt,
+                        selected = settings.mode == AutomationMode.COMBO,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.primary,
+                        showProBadge = true,
+                        isProLocked = !isProActive,
+                        onClick = {
+                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.COMBO))
+                            else onOpenPaywall(ProFeatureKey.COMBO_MODE)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_combo")
+                    )
+                    ModeSelectCard(
+                        title = "Profil Takip",
+                        subtitle = "Takipçi / takip",
+                        icon = Icons.Filled.PersonAdd,
+                        selected = settings.mode == AutomationMode.PROFILE_FOLLOW,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.tertiary,
+                        showProBadge = true,
+                        isProLocked = !isProActive,
+                        onClick = {
+                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.PROFILE_FOLLOW))
+                            else onOpenPaywall(ProFeatureKey.PROFILE_FOLLOW)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_profile_follow")
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModeSelectCard(
+                        title = "Reels Akışı",
+                        subtitle = "İzle & doğal beğen",
+                        icon = Icons.Filled.VideoLibrary,
+                        selected = settings.mode == AutomationMode.REELS,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        showProBadge = true,
+                        isProLocked = !isProActive,
+                        onClick = {
+                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.REELS))
+                            else onOpenPaywall(ProFeatureKey.REELS_EXPLORE_AUTO)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_reels")
+                    )
+                    ModeSelectCard(
+                        title = "Keşfet / #",
+                        subtitle = "Etiket hedefleme",
+                        icon = Icons.Filled.Explore,
+                        selected = settings.mode == AutomationMode.EXPLORE,
+                        enabled = !runtime.isRunning,
+                        accent = MaterialTheme.colorScheme.tertiary,
+                        showProBadge = true,
+                        isProLocked = !isProActive,
+                        onClick = {
+                            if (isProActive) onSettingsChange(settings.copy(mode = AutomationMode.EXPLORE))
+                            else onOpenPaywall(ProFeatureKey.REELS_EXPLORE_AUTO)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_mode_explore")
+                    )
+                }
+
+                // Dynamic Target Panel for PROFILE_FOLLOW
+                AnimatedVisibility(visible = settings.mode == AutomationMode.PROFILE_FOLLOW) {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (runtime.isOnBreak) {
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            .border(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Hedef Liste Seçimi", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileFollowTarget.entries.forEach { target ->
+                                    val selected = settings.followTarget == target
+                                    Surface(
+                                        onClick = { if (!runtime.isRunning) onSettingsChange(settings.copy(followTarget = target)) },
+                                        shape = CircleShape,
+                                        color = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("follow_target_${target.name.lowercase()}")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                            Text(
+                                                text = target.label,
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                                                color = if (selected) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                            OutlinedTextField(
+                                value = settings.targetUsername,
+                                onValueChange = { raw -> onSettingsChange(settings.copy(targetUsername = raw.trim().removePrefix("@"))) },
+                                enabled = !runtime.isRunning,
+                                label = { Text("Hedef kullanıcı adı (opsiyonel)") },
+                                placeholder = { Text(if (detectedProfileUsername != null) "Açık profil: @$detectedProfileUsername" else "orn_kullanici") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("follow_target_username_input")
                             )
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val phasePrefix = if (runtime.comboPhase.isNotBlank()) "[${runtime.comboPhase}] " else ""
-                        Text(
-                            text = if (runtime.nextActionSeconds > 0 && !runtime.isPaused) {
-                                "$phasePrefix${runtime.statusText} (${runtime.nextActionSeconds} sn)"
-                            } else "$phasePrefix${runtime.statusText}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (runtime.isOnBreak) FontWeight.Bold else FontWeight.Medium),
-                            color = if (runtime.isOnBreak) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onPauseToggle,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 52.dp)
-                                .testTag("pause_automation_button")
-                        ) {
-                            Icon(
-                                imageVector = if (runtime.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (runtime.isPaused) "Devam Et" else "Duraklat")
                         }
-                        Button(
-                            onClick = onStop,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 52.dp)
-                                .testTag("stop_automation_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                    }
+                }
+
+                // Dynamic Target Panel for EXPLORE / Hashtag
+                AnimatedVisibility(visible = settings.mode == AutomationMode.EXPLORE) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Keşfet / Hashtag Hedefi", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                            OutlinedTextField(
+                                value = settings.targetHashtag,
+                                onValueChange = { raw -> onSettingsChange(settings.copy(targetHashtag = raw.trim().removePrefix("#"))) },
+                                enabled = !runtime.isRunning,
+                                label = { Text("Hashtag (opsiyonel)") },
+                                placeholder = { Text("istanbul, teknoloji, fotograf") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("explore_hashtag_input")
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Durdur")
+                            Text(
+                                text = "Boş bırakırsanız genel Keşfet akışı kullanılır.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Adjustable Limits, Pro Presets & Smart Auto-Break Card
+        // 6. One-Tap Quick Templates Strip
+        if (templates.isNotEmpty()) {
+            item(key = "quick_templates") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Hızlı Görev Şablonları",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(templates, key = { it.id }) { tpl ->
+                            FilterChip(
+                                selected = false,
+                                enabled = !runtime.isRunning,
+                                onClick = { onApplyTemplate(tpl) },
+                                label = { Text(tpl.name, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. Safety Score Card
+        item(key = "safety_score") {
+            SafetyScoreCard(scoreInfo = safetyScore)
+        }
+
+        // 8. Presets, Limits & Humanization Controls
         item(key = "config_card") {
             Card(
                 modifier = Modifier
@@ -640,19 +837,16 @@ fun AutomationScreen(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Pro Hız Profili & Limitler",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "Hız Profili & Limitler",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AutomationPreset.entries.forEach { preset ->
                             val selected = settings.preset == preset
                             val isProPreset = preset == AutomationPreset.FAST || preset == AutomationPreset.CUSTOM
@@ -677,19 +871,12 @@ fun AutomationScreen(
                                     modifier = Modifier.padding(horizontal = 4.dp)
                                 ) {
                                     if (locked) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Lock,
-                                            contentDescription = "Pro özellik",
-                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(11.dp)
-                                        )
+                                        Icon(Icons.Filled.Lock, contentDescription = "Pro", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(11.dp))
                                         Spacer(modifier = Modifier.width(2.dp))
                                     }
                                     Text(
                                         text = preset.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
                                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -698,10 +885,7 @@ fun AutomationScreen(
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LimitNumberStepper(
                             label = "Oturum Limiti",
                             value = settings.sessionLimit,
@@ -733,17 +917,7 @@ fun AutomationScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (!isProActive && settings.dailyLimit >= 35) {
-                        Text(
-                            text = "40+ günlük limit için TakipAnaliz Pro gerekir.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LimitNumberStepper(
                             label = "Min Bekleme (sn)",
                             value = settings.minDelaySec,
@@ -769,69 +943,114 @@ fun AutomationScreen(
                         )
                     }
 
-                    // Smart Auto-Break Toggle & Steppers
-                    Box(
+                    // Collapsible Humanization & Smart Auto-Break Accordion
+                    Surface(
+                        onClick = { advancedExpanded = !advancedExpanded },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .heightIn(min = 48.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Akıllı Mola Sistemi",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Her ${settings.breakEveryN} işlemde ${settings.breakDurationSec} sn doğal dinlenme",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "İnsanlaştırma & Akıllı Mola",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                            Icon(
+                                imageVector = if (advancedExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = "Gelişmiş ayarları aç/kapat"
                             )
                         }
-                        Switch(
-                            checked = settings.autoBreakEnabled,
-                            onCheckedChange = { onSettingsChange(settings.copy(autoBreakEnabled = it, preset = AutomationPreset.CUSTOM)) },
-                            enabled = !runtime.isRunning,
-                            modifier = Modifier.testTag("auto_break_switch")
-                        )
                     }
-                    AnimatedVisibility(visible = settings.autoBreakEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            LimitNumberStepper(
-                                label = "Kaç İşlemde Bir",
-                                value = settings.breakEveryN,
-                                min = 2,
-                                max = 50,
-                                step = 1,
-                                enabled = !runtime.isRunning,
-                                onChange = { onSettingsChange(settings.copy(breakEveryN = it, preset = AutomationPreset.CUSTOM)) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            LimitNumberStepper(
-                                label = "Mola Süresi (sn)",
-                                value = settings.breakDurationSec,
-                                min = 10,
-                                max = 180,
-                                step = 5,
-                                enabled = !runtime.isRunning,
-                                onChange = { onSettingsChange(settings.copy(breakDurationSec = it, preset = AutomationPreset.CUSTOM)) },
-                                modifier = Modifier.weight(1f)
-                            )
+
+                    AnimatedVisibility(visible = advancedExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Önce İzleme Süresi (Reels / Keşfet)", style = MaterialTheme.typography.labelMedium)
+                                    Text("${settings.dwellBeforeLikeSec} sn", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                }
+                                Slider(
+                                    value = settings.dwellBeforeLikeSec.toFloat(),
+                                    onValueChange = { onSettingsChange(settings.copy(dwellBeforeLikeSec = it.toInt())) },
+                                    valueRange = 1f..12f,
+                                    steps = 10,
+                                    enabled = !runtime.isRunning
+                                )
+                            }
+                            Column {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Doğal Beğenme Olasılığı", style = MaterialTheme.typography.labelMedium)
+                                    Text("%${settings.likeProbabilityPercent}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.tertiary)
+                                }
+                                Slider(
+                                    value = settings.likeProbabilityPercent.toFloat(),
+                                    onValueChange = { onSettingsChange(settings.copy(likeProbabilityPercent = it.toInt())) },
+                                    valueRange = 30f..100f,
+                                    steps = 6,
+                                    enabled = !runtime.isRunning
+                                )
+                                Text(
+                                    text = "%80 ayarı her 5 içerikten 1'ini doğal olarak izletip geçer.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Akıllı Mola Sistemi", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                    Text("Her ${settings.breakEveryN} işlemde ${settings.breakDurationSec} sn dinlenme", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = settings.autoBreakEnabled,
+                                    onCheckedChange = { onSettingsChange(settings.copy(autoBreakEnabled = it, preset = AutomationPreset.CUSTOM)) },
+                                    enabled = !runtime.isRunning,
+                                    modifier = Modifier.testTag("auto_break_switch")
+                                )
+                            }
+                            AnimatedVisibility(visible = settings.autoBreakEnabled) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    LimitNumberStepper(
+                                        label = "Kaç İşlemde Bir",
+                                        value = settings.breakEveryN,
+                                        min = 2,
+                                        max = 50,
+                                        step = 1,
+                                        enabled = !runtime.isRunning,
+                                        onChange = { onSettingsChange(settings.copy(breakEveryN = it, preset = AutomationPreset.CUSTOM)) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    LimitNumberStepper(
+                                        label = "Mola Süresi (sn)",
+                                        value = settings.breakDurationSec,
+                                        min = 10,
+                                        max = 180,
+                                        step = 5,
+                                        enabled = !runtime.isRunning,
+                                        onChange = { onSettingsChange(settings.copy(breakDurationSec = it, preset = AutomationPreset.CUSTOM)) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 7-Day Activity Analytics Bar Chart + 30-Day Pro Hub Link
+        // 9. Weekly Chart & Pro Hub Link
         item(key = "weekly_chart") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeeklyActivityChartCard(points = weeklyActivity)
@@ -846,36 +1065,24 @@ fun AutomationScreen(
                         .testTag("open_advanced_analytics_button")
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Analytics,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(Icons.Outlined.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Text(
                             text = "30 Günlük Analitik & Isı Haritası",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         ProTinyBadge(isUnlocked = isProActive)
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Gelişmiş analitiği aç",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Gelişmiş analitiği aç", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        // Collapsible Whitelist Card (so users can still manage protected accounts with only 2 tabs)
+        // 10. Collapsible Whitelist Card
         item(key = "whitelist_card") {
             Card(
                 modifier = Modifier
@@ -897,23 +1104,10 @@ fun AutomationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(Icons.Outlined.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                             Column {
-                                Text(
-                                    text = "Beyaz Listeyi Atla (${whitelist.size})",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Korunan hesaplar otomatik atlanır",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text("Beyaz Listeyi Atla (${whitelist.size})", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                Text("Korunan hesaplar otomatik atlanır", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -938,11 +1132,7 @@ fun AutomationScreen(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = newWhitelistInput,
                                     onValueChange = { newWhitelistInput = it },
@@ -971,22 +1161,13 @@ fun AutomationScreen(
                                 }
                             }
                             if (whitelist.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     whitelist.sorted().forEach { name ->
                                         InputChip(
                                             selected = false,
                                             onClick = { onRemoveWhitelist(name) },
                                             label = { Text("@$name") },
-                                            trailingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Close,
-                                                    contentDescription = "Beyaz listeden çıkar",
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            },
+                                            trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Çıkar", modifier = Modifier.size(16.dp)) },
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         )
                                     }
@@ -998,41 +1179,47 @@ fun AutomationScreen(
             }
         }
 
-        // Activity Log Header
+        // 11. Live Filterable Activity Logs
         item(key = "logs_header") {
-            SectionHeaderRow(
-                title = "İşlem Günlüğü (${logs.size})",
-                subtitle = "Son beğeniler, takipler ve güvenlik olayları",
-                trailing = if (logs.isNotEmpty()) {
-                    {
-                        Row {
-                            IconButton(
-                                onClick = onExportLogsCsv,
-                                modifier = Modifier.testTag("export_automation_logs_csv_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Share,
-                                    contentDescription = "Günlüğü CSV olarak paylaş",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            IconButton(
-                                onClick = onClearLogs,
-                                modifier = Modifier.testTag("clear_automation_logs_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteSweep,
-                                    contentDescription = "Günlüğü temizle",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeaderRow(
+                    title = "İşlem Günlüğü (${filteredLogs.size})",
+                    subtitle = "Filtrelenebilir canlı etkinlik akışı",
+                    trailing = if (logs.isNotEmpty()) {
+                        {
+                            Row {
+                                IconButton(
+                                    onClick = onExportLogsCsv,
+                                    modifier = Modifier.testTag("export_automation_logs_csv_button")
+                                ) {
+                                    Icon(Icons.Outlined.Share, contentDescription = "CSV paylaş", tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(
+                                    onClick = onClearLogs,
+                                    modifier = Modifier.testTag("clear_automation_logs_button")
+                                ) {
+                                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "Günlüğü temizle", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
+                    } else null
+                )
+                if (logs.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf("Tümü", "Beğeni", "Takip", "Atlanan", "Uyarı")) { f ->
+                            FilterChip(
+                                selected = logFilter == f,
+                                onClick = { logFilter = f },
+                                label = { Text(f) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
                     }
-                } else null
-            )
+                }
+            }
         }
 
-        if (logs.isEmpty()) {
+        if (filteredLogs.isEmpty()) {
             item(key = "logs_empty") {
                 Card(
                     modifier = Modifier
@@ -1042,7 +1229,7 @@ fun AutomationScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Text(
-                        text = "Otomasyon başlatıldığında yapılan her beğeni ve atlanan hesaplar burada listelenir.",
+                        text = "Otomasyon başlatıldığında yapılan her beğeni, Reels izleme, takip ve uyarı burada canlı listelenir.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(18.dp)
@@ -1050,9 +1237,43 @@ fun AutomationScreen(
                 }
             }
         } else {
-            items(items = logs, key = { it.id }) { log ->
+            items(items = filteredLogs, key = { it.id }) { log ->
                 AutomationLogRow(log)
             }
+        }
+    }
+}
+
+private fun formatDurationShort(totalSeconds: Int): String {
+    if (totalSeconds <= 0) return "—"
+    val mins = totalSeconds / 60
+    val secs = totalSeconds % 60
+    return if (mins > 0) "${mins}d ${secs}s" else "${secs} sn"
+}
+
+@Composable
+private fun CockpitMetric(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(text = value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BreakdownChip(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(vertical = 7.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text = value, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -1083,15 +1304,8 @@ private fun ModeSelectCard(
                 shape = RoundedCornerShape(20.dp)
             )
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -1099,54 +1313,15 @@ private fun ModeSelectCard(
                         .background(if (selected) accent.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(icon, contentDescription = null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
-                if (showProBadge) {
-                    ProTinyBadge(isUnlocked = !isProLocked)
-                }
+                if (showProBadge) ProTinyBadge(isUnlocked = !isProLocked)
             }
             Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
-
-@Composable
-private fun StatChip(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = accent,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1162,19 +1337,9 @@ private fun LimitNumberStepper(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            IconButton(
-                onClick = { onChange((value - step).coerceIn(min, max)) },
-                enabled = enabled && value > min
-            ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(onClick = { onChange((value - step).coerceIn(min, max)) }, enabled = enabled && value > min) {
                 Icon(Icons.Filled.Remove, contentDescription = "$label azalt", modifier = Modifier.size(18.dp))
             }
             OutlinedTextField(
@@ -1190,10 +1355,7 @@ private fun LimitNumberStepper(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
             )
-            IconButton(
-                onClick = { onChange((value + step).coerceIn(min, max)) },
-                enabled = enabled && value < max
-            ) {
+            IconButton(onClick = { onChange((value + step).coerceIn(min, max)) }, enabled = enabled && value < max) {
                 Icon(Icons.Filled.Add, contentDescription = "$label artır", modifier = Modifier.size(18.dp))
             }
         }
@@ -1226,18 +1388,8 @@ private fun AutomationLogRow(log: AutomationLogItem) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = tint.copy(alpha = 0.14f)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .size(18.dp)
-                )
+            Surface(shape = RoundedCornerShape(10.dp), color = tint.copy(alpha = 0.14f)) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(8.dp).size(18.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1248,8 +1400,7 @@ private fun AutomationLogRow(log: AutomationLogItem) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = (if (log.username.isNotBlank()) "${log.detail} · " else "") +
-                        formatEpochMillis(log.createdAtMillis),
+                    text = (if (log.username.isNotBlank()) "${log.detail} · " else "") + formatEpochMillis(log.createdAtMillis),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

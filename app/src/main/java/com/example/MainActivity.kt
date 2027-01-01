@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -63,11 +63,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -88,10 +92,16 @@ import com.example.automation.AutomationKeepAliveService
 import com.example.data.content.FeatureCatalogEntry
 import com.example.data.content.FeatureLaunchAction
 import com.example.data.model.AppHubSection
+import com.example.data.model.AppLanguage
 import com.example.data.model.AutomationMode
 import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.components.CapturedMediaSheet
+import com.example.ui.components.InstagramLoginSheet
 import com.example.ui.screens.AdminPanelScreen
+import com.example.ui.screens.AppLockOverlay
 import com.example.ui.screens.AutomationScreen
 import com.example.ui.screens.InstagramWebController
 import com.example.ui.screens.LegalTexts
@@ -102,10 +112,12 @@ import com.example.ui.screens.ProPaywallSheet
 import com.example.ui.screens.ScanResultsSheet
 import com.example.ui.screens.UnfollowerLandingScreen
 import com.example.ui.theme.TakipAnalizTheme
+import com.example.util.AppLockHelper
+import com.example.util.ReportCardGenerator
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,8 +125,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val language by viewModel.language.collectAsStateWithLifecycle()
             TakipAnalizTheme(themeMode = uiState.themeMode, palette = uiState.themePalette) {
-                TakipAnalizApp(viewModel = viewModel)
+                CompositionLocalProvider(LocalAppLanguage provides language) {
+                    TakipAnalizApp(viewModel = viewModel)
+                }
             }
         }
     }
@@ -160,10 +175,58 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
     val automationScriptInfo by viewModel.automationScriptInfo.collectAsStateWithLifecycle()
     val adminUnfollowerCode by viewModel.adminUnfollowerCode.collectAsStateWithLifecycle()
     val adminAutomationCode by viewModel.adminAutomationCode.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val appLock by viewModel.appLock.collectAsStateWithLifecycle()
+    val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+    val hashtagFolders by viewModel.hashtagFolders.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val calendarItems by viewModel.calendarItems.collectAsStateWithLifecycle()
+    val warmupPlan by viewModel.warmupPlan.collectAsStateWithLifecycle()
+    val recentUnfollowed by viewModel.recentUnfollowed.collectAsStateWithLifecycle()
+    val reminder by viewModel.reminder.collectAsStateWithLifecycle()
+    val gridSlots by viewModel.gridSlots.collectAsStateWithLifecycle()
+    val diffResult by viewModel.diffResult.collectAsStateWithLifecycle()
+    val achievements by viewModel.achievements.collectAsStateWithLifecycle()
+    val mediaRecords by viewModel.mediaRecords.collectAsStateWithLifecycle()
+    val detectedMedia by viewModel.detectedMedia.collectAsStateWithLifecycle()
+    val showCapturedMediaSheet by viewModel.showCapturedMediaSheet.collectAsStateWithLifecycle()
+    val isDownloadingMedia by viewModel.isDownloadingMedia.collectAsStateWithLifecycle()
+    val mediaDownloadProgress by viewModel.mediaDownloadProgress.collectAsStateWithLifecycle()
+    val mediaDownloadStatus by viewModel.mediaDownloadStatus.collectAsStateWithLifecycle()
+    val quickNotes by viewModel.quickNotes.collectAsStateWithLifecycle()
+    val dailyUnfollowCount by viewModel.dailyUnfollowCount.collectAsStateWithLifecycle()
+    val dailyUnfollowLimit by viewModel.dailyUnfollowLimit.collectAsStateWithLifecycle()
+    val unfollowedDoneSet by viewModel.unfollowedDoneSet.collectAsStateWithLifecycle()
+    val accountNotes by viewModel.accountNotes.collectAsStateWithLifecycle()
+    val startQueueOnOpen by viewModel.startQueueOnOpen.collectAsStateWithLifecycle()
+    val growthCampaigns by viewModel.growthCampaigns.collectAsStateWithLifecycle()
+    val completedMissionIds by viewModel.completedMissionIds.collectAsStateWithLifecycle()
+    val activePowerTab by viewModel.activePowerTab.collectAsStateWithLifecycle()
+    val speedSnapshot by viewModel.speedSnapshot.collectAsStateWithLifecycle()
+    val isBoostingSpeed by viewModel.isBoostingSpeed.collectAsStateWithLifecycle()
+    val lastFreedBytesText by viewModel.lastFreedBytesText.collectAsStateWithLifecycle()
+    val checkedAuditIds by viewModel.checkedAuditIds.collectAsStateWithLifecycle()
+    val showInstagramLoginSheet by viewModel.showInstagramLoginSheet.collectAsStateWithLifecycle()
+    val rememberedInstagramUsername by viewModel.rememberedInstagramUsername.collectAsStateWithLifecycle()
+    val isSubmittingLogin by viewModel.isSubmittingLogin.collectAsStateWithLifecycle()
+    val loginStatusMessage by viewModel.loginStatusMessage.collectAsStateWithLifecycle()
+    val loginStatusIsError by viewModel.loginStatusIsError.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val hostActivity = context as? FragmentActivity
 
     LaunchedEffect(Unit) {
         viewModel.billingManager.connect()
+    }
+
+    LaunchedEffect(
+        dailyLikeCount,
+        dailyFollowCount,
+        snapshots.firstOrNull()?.unfollowersCount,
+        activeProfileId
+    ) {
+        viewModel.refreshHomeWidget(notify = false)
     }
 
     fun shareText(text: String, mimeType: String, title: String) {
@@ -185,9 +248,19 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
 
     fun shareCsvText(csv: String, title: String) = shareText(csv, "text/csv", title)
 
+    fun shareReportCard() {
+        ReportCardGenerator.generateAndShare(context, viewModel.buildReportCardData())
+            .onFailure {
+                viewModel.showToast(
+                    AppStrings.pick(language, "Rapor kartı paylaşılamadı.", "Could not share report card."),
+                    true
+                )
+            }
+    }
+
     fun shareAppInvite() {
         shareText(
-            "TakipAnaliz v2.0 ile takip etmeyenleri analiz et, 108+ içerik ve otomasyon aracını tek uygulamada kullan!",
+            "TakipAnaliz v8.0 VIP ile takip etmeyenleri güvenle yönet, organik takipçi kazan, HD fotoğraf/Reels indir ve 360+ hızlı aracı tek uygulamada kullan!",
             "text/plain",
             "TakipAnaliz Paylaş"
         )
@@ -196,7 +269,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
     fun sendFeedbackEmail() {
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("mailto:")
-            putExtra(Intent.EXTRA_SUBJECT, "TakipAnaliz v2.0 Geri Bildirim")
+            putExtra(Intent.EXTRA_SUBJECT, "TakipAnaliz v8.0 VIP Geri Bildirim")
             putExtra(Intent.EXTRA_TEXT, "Merhaba TakipAnaliz ekibi,\n\n")
         }
         runCatching {
@@ -210,6 +283,14 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
         // Automation proceeds seamlessly whether notification permission is granted or denied
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupJsonFromUri(uri)
+        }
     }
 
     val webControllerRef = remember { arrayOfNulls<InstagramWebController>(1) }
@@ -248,11 +329,30 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                 if (viewModel.automationRuntime.value.isRunning) {
                     viewModel.markAutomationStopped(reason)
                 }
+            },
+            onMediaDetected = { json ->
+                viewModel.handleDetectedMediaJson(json)
             }
         )
     }
+    var didPromptStartupLogin by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(webController) {
         webControllerRef[0] = webController
+        webController.refreshSessionState()
+    }
+
+    LaunchedEffect(showOnboarding, isAppLocked, appLock.isEnabled, isProActive) {
+        val lockActive = isAppLocked && appLock.isEnabled && isProActive
+        if (!didPromptStartupLogin && !showOnboarding && !lockActive) {
+            webController.refreshSessionState()
+            if (!webController.hasSessionCookie) {
+                didPromptStartupLogin = true
+                viewModel.openInstagramLoginSheet()
+            } else {
+                didPromptStartupLogin = true
+            }
+        }
     }
 
     fun handleFeatureLaunch(entry: FeatureCatalogEntry) {
@@ -311,6 +411,114 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
             FeatureLaunchAction.EXPORT_BACKUP_JSON -> shareText(viewModel.buildFullBackupJson(), "application/json", "TakipAnaliz Yedek.json")
             FeatureLaunchAction.EXPORT_WHITELIST_TXT -> shareText(viewModel.buildWhitelistTxt(), "text/plain", "TakipAnaliz Beyaz Liste.txt")
             FeatureLaunchAction.TOGGLE_THEME -> viewModel.cycleThemeMode()
+            FeatureLaunchAction.OPEN_DIFF -> viewModel.selectProHubSection(AppHubSection.DIFF)
+            FeatureLaunchAction.OPEN_PLANNER -> viewModel.selectProHubSection(AppHubSection.PLANNER)
+            FeatureLaunchAction.OPEN_STUDIO_BIO_PREVIEW -> {
+                viewModel.selectStudioTab(5)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.OPEN_STUDIO_GRID -> {
+                viewModel.selectStudioTab(6)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.OPEN_STUDIO_FOLDERS -> {
+                viewModel.selectStudioTab(7)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.IMPORT_BACKUP_JSON -> {
+                backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+            FeatureLaunchAction.SHARE_REPORT_CARD -> shareReportCard()
+            FeatureLaunchAction.OPEN_SECURITY_LOCK -> viewModel.selectProHubSection(AppHubSection.SETTINGS)
+            FeatureLaunchAction.TOGGLE_LANGUAGE -> viewModel.toggleLanguage()
+            FeatureLaunchAction.REFRESH_WIDGET -> viewModel.refreshHomeWidget(notify = true)
+            FeatureLaunchAction.OPEN_MEDIA -> viewModel.selectProHubSection(AppHubSection.MEDIA)
+            FeatureLaunchAction.CAPTURE_MEDIA -> {
+                viewModel.closeProHub()
+                viewModel.enterInstagramScanner()
+                webController.detectCurrentPageMedia()
+            }
+            FeatureLaunchAction.OPEN_STUDIO_RATIO -> {
+                viewModel.selectStudioTab(8)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY -> {
+                viewModel.selectStudioTab(9)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.OPEN_STUDIO_CAPTION -> {
+                viewModel.selectStudioTab(10)
+                viewModel.selectProHubSection(AppHubSection.STUDIO)
+            }
+            FeatureLaunchAction.OPEN_AUTOMATION_REELS -> {
+                viewModel.updateAutomationSettings(automationSettings.copy(mode = AutomationMode.REELS))
+                viewModel.closeProHub()
+                viewModel.selectDestination(AppDestination.AUTOMATION)
+            }
+            FeatureLaunchAction.OPEN_AUTOMATION_EXPLORE -> {
+                viewModel.updateAutomationSettings(automationSettings.copy(mode = AutomationMode.EXPLORE))
+                viewModel.closeProHub()
+                viewModel.selectDestination(AppDestination.AUTOMATION)
+            }
+            FeatureLaunchAction.OPEN_PLANNER_NOTES -> viewModel.selectProHubSection(AppHubSection.PLANNER)
+            FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS -> {
+                viewModel.closeProHub()
+                viewModel.openScanResultsWithFilter(com.example.data.model.FilterTab.UNFOLLOWERS)
+            }
+            FeatureLaunchAction.OPEN_RESULTS_FANS -> {
+                viewModel.closeProHub()
+                viewModel.openScanResultsWithFilter(com.example.data.model.FilterTab.FANS)
+            }
+            FeatureLaunchAction.OPEN_RESULTS_MUTUALS -> {
+                viewModel.closeProHub()
+                viewModel.openScanResultsWithFilter(com.example.data.model.FilterTab.MUTUALS)
+            }
+            FeatureLaunchAction.OPEN_RESULTS_WHITELIST -> {
+                viewModel.closeProHub()
+                viewModel.openScanResultsWithFilter(com.example.data.model.FilterTab.WHITELIST)
+            }
+            FeatureLaunchAction.OPEN_RESULTS_QUEUE -> {
+                viewModel.closeProHub()
+                viewModel.openScanResultsWithFilter(com.example.data.model.FilterTab.UNFOLLOWERS, openQueue = true)
+            }
+            FeatureLaunchAction.OPEN_PLAN_COMPARE -> viewModel.openPaywall(null)
+            FeatureLaunchAction.OPEN_GROWTH -> viewModel.selectProHubSection(AppHubSection.GROWTH)
+            FeatureLaunchAction.OPEN_POWER_SPEED -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.SPEED)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_CALC -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.CALC)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_HOOKS -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.HOOKS)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_CTA -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.CTA)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_REPLIES -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.REPLIES)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_STORIES -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.STORIES)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_CAROUSEL -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.CAROUSEL)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_FORMAT -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.FORMAT)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
+            FeatureLaunchAction.OPEN_POWER_CHECKS -> {
+                viewModel.selectPowerTab(com.example.data.model.PowerToolTab.CHECKS)
+                viewModel.selectProHubSection(AppHubSection.POWER_TOOLS)
+            }
         }
     }
 
@@ -366,6 +574,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                     val keepAlive = viewModel.automationRuntime.value.isRunning || webController.panelInjected
                     // Never freeze JS timers while automation or scan panel runs in the background!
                     webController.setTabVisible(visible = false, keepJsAlive = keepAlive)
+                    viewModel.lockIfEnabledOnBackground()
                 }
                 Lifecycle.Event.ON_START -> {
                     val isVisible = viewModel.uiState.value.selectedDestination == AppDestination.LIVE &&
@@ -431,10 +640,17 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                 if (uiState.selectedDestination == AppDestination.AUTOMATION) {
                     CenterAlignedTopAppBar(
                         title = {
-                            Text(
-                                text = "Otomasyon",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = AppStrings.navAutomation(language),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                                )
+                                Text(
+                                    text = if (isProActive) "VIP Stüdyo · 6 Mod" else "Büyüme & Otomasyon",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         },
                         actions = {
                             IconButton(
@@ -444,7 +660,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                                 Icon(
                                     imageVector = Icons.Filled.WorkspacePremium,
                                     contentDescription = "TakipAnaliz Pro",
-                                    tint = if (isProActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                                    tint = if (isProActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                                 )
                             }
                             IconButton(
@@ -453,7 +669,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Apps,
-                                    contentDescription = "Pro Merkez (108 özellik)",
+                                    contentDescription = AppStrings.proHubTitle(language, 360),
                                     tint = MaterialTheme.colorScheme.onBackground
                                 )
                             }
@@ -469,14 +685,14 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                 }
             },
             snackbarHost = {
-                if (!showAdminPanel && !showScanResultsSheet && !showProHub && !showPaywall && !showOnboarding) {
+                if (!showAdminPanel && !showScanResultsSheet && !showProHub && !showPaywall && !showOnboarding && !(isAppLocked && appLock.isEnabled && isProActive)) {
                     SnackbarHost(hostState = snackbarHostState) { data ->
                         Snackbar(
                             snackbarData = data,
@@ -516,16 +732,17 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                         Spacer(modifier = Modifier.weight(1f))
                         AppDestination.entries.forEach { dest ->
                             val selected = uiState.selectedDestination == dest
+                            val navLabel = if (dest == AppDestination.LIVE) AppStrings.navScan(language) else AppStrings.navAutomation(language)
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { viewModel.selectDestination(dest) },
                                 icon = {
                                     Icon(
                                         imageVector = destinationIcon(dest, selected),
-                                        contentDescription = dest.label
+                                        contentDescription = navLabel
                                     )
                                 },
-                                label = { Text(dest.label, maxLines = 1) },
+                                label = { Text(navLabel, maxLines = 1) },
                                 modifier = Modifier.testTag("rail_${dest.name.lowercase()}")
                             )
                         }
@@ -563,6 +780,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                         },
                         onOpenScanResults = viewModel::openScanResultsSheet,
                         onOpenAdminPanel = viewModel::openAdminPanel,
+                        onOpenInstagramLogin = viewModel::openInstagramLoginSheet,
                         onBackToLanding = viewModel::backToLandingPage,
                         modifier = Modifier
                             .fillMaxSize()
@@ -584,6 +802,7 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                             ) {
                                 Crossfade(
                                     targetState = uiState.selectedDestination,
+                                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
                                     label = "destination_crossfade",
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -591,12 +810,26 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                                         .widthIn(max = 720.dp)
                                 ) { destination ->
                                     if (destination == AppDestination.LIVE) {
+                                        val latestSnap = snapshots.firstOrNull()
+                                        val activeProf = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+                                        val fbPct = if (latestSnap != null && latestSnap.followingCount > 0) {
+                                            ((latestSnap.mutualsCount.toFloat() / latestSnap.followingCount.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                                        } else 0
                                         UnfollowerLandingScreen(
                                             activeScriptBadge = activeScriptBadge,
+                                            activeProfileName = activeProf?.name ?: "Ana Hesap",
                                             themeMode = uiState.themeMode,
                                             dailyLikes = dailyLikeCount,
                                             dailyFollows = dailyFollowCount,
-                                            latestUnfollowersCount = snapshots.firstOrNull()?.unfollowersCount ?: 0,
+                                            latestUnfollowersCount = latestSnap?.unfollowersCount ?: 0,
+                                            latestFansCount = latestSnap?.fansCount ?: 0,
+                                            latestMutualsCount = latestSnap?.mutualsCount ?: 0,
+                                            whitelistCount = whitelist.size,
+                                            dailyUnfollowCount = dailyUnfollowCount,
+                                            dailyUnfollowLimit = dailyUnfollowLimit,
+                                            followBackPercent = fbPct,
+                                            activeCampaignsCount = growthCampaigns.count { it.isActive },
+                                            completedMissionsCount = completedMissionIds.size,
                                             hasActiveSession = webController.hasSessionCookie,
                                             isAutomationRunning = automationRuntime.isRunning,
                                             isProActive = isProActive,
@@ -605,13 +838,35 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                                                 webController.obtainWebView()
                                             },
                                             onOpenScanResults = viewModel::openScanResultsSheet,
+                                            onOpenResultsFilter = { tab ->
+                                                viewModel.openScanResultsWithFilter(tab)
+                                            },
+                                            onOpenUnfollowQueue = {
+                                                viewModel.openScanResultsWithFilter(
+                                                    com.example.data.model.FilterTab.UNFOLLOWERS,
+                                                    openQueue = true
+                                                )
+                                            },
+                                            onOpenGrowthSuite = { viewModel.openProHub(AppHubSection.GROWTH) },
+                                            onOpenReelsAuto = {
+                                                if (!isProActive) {
+                                                    viewModel.openPaywall(com.example.data.model.ProFeatureKey.REELS_EXPLORE_AUTO)
+                                                } else {
+                                                    viewModel.updateAutomationSettings(automationSettings.copy(mode = AutomationMode.REELS))
+                                                    viewModel.selectDestination(AppDestination.AUTOMATION)
+                                                }
+                                            },
+                                            onOpenDiff = { viewModel.openProHub(AppHubSection.DIFF) },
+                                            onOpenMediaVault = { viewModel.openProHub(AppHubSection.MEDIA) },
                                             onOpenAutomation = {
                                                 viewModel.selectDestination(AppDestination.AUTOMATION)
                                             },
                                             onOpenAdminPanel = viewModel::openAdminPanel,
                                             onOpenProHub = { viewModel.openProHub(AppHubSection.CATALOG) },
                                             onOpenPaywall = { viewModel.openPaywall(null) },
-                                            onToggleTheme = viewModel::cycleThemeMode
+                                            onToggleTheme = viewModel::cycleThemeMode,
+                                            onToggleLanguage = viewModel::toggleLanguage,
+                                            onOpenInstagramLogin = viewModel::openInstagramLoginSheet
                                         )
                                     } else {
                                         AutomationScreen(
@@ -627,9 +882,11 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                                             whitelist = whitelist,
                                             logs = automationLogs,
                                             weeklyActivity = weeklyActivity,
+                                            templates = templates,
                                             isProActive = isProActive,
                                             onSettingsChange = viewModel::updateAutomationSettings,
                                             onApplyPreset = viewModel::applyPreset,
+                                            onApplyTemplate = viewModel::applyTemplate,
                                             onAddWhitelist = viewModel::addManualWhitelist,
                                             onRemoveWhitelist = viewModel::removeWhitelistUsername,
                                             onStart = {
@@ -686,7 +943,8 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                                                 shareCsvText(viewModel.buildAutomationLogsCsv(), "TakipAnaliz Otomasyon Günlüğü.csv")
                                             },
                                             onOpenPaywall = { feature -> viewModel.openPaywall(feature) },
-                                            onOpenProHub = { viewModel.openProHub(AppHubSection.ANALYTICS) }
+                                            onOpenProHub = { viewModel.openProHub(AppHubSection.ANALYTICS) },
+                                            onOpenMediaVault = { viewModel.openProHub(AppHubSection.MEDIA) }
                                         )
                                     }
                                 }
@@ -709,16 +967,37 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                     activeSnapshot = activeSnapshot,
                     accounts = displayedAccounts,
                     selectedFilter = uiState.selectedFilter,
+                    sortOrder = uiState.sortOrder,
                     countsByTab = countsByTab,
                     searchQuery = uiState.searchQuery,
+                    dailyUnfollowCount = dailyUnfollowCount,
+                    dailyUnfollowLimit = dailyUnfollowLimit,
+                    unfollowedDoneSet = unfollowedDoneSet,
+                    accountNotes = accountNotes,
+                    isProActive = isProActive,
+                    autoStartQueue = startQueueOnOpen,
+                    onConsumeAutoStartQueue = viewModel::consumeStartQueueOnOpen,
                     onSelectSnapshot = viewModel::selectSnapshotInSheet,
                     onDeleteSnapshot = viewModel::deleteSnapshot,
                     onSelectFilter = viewModel::selectFilter,
+                    onSelectSort = viewModel::selectSort,
                     onSearchChange = viewModel::updateSearchQuery,
                     onToggleWhitelist = viewModel::toggleWhitelist,
+                    onMarkUnfollowed = viewModel::markAccountUnfollowed,
+                    onUnmarkUnfollowed = viewModel::unmarkAccountUnfollowed,
+                    onResetUnfollowedToday = viewModel::resetUnfollowedDoneToday,
+                    onUpdateDailyUnfollowLimit = viewModel::updateDailyUnfollowLimit,
+                    onSetAccountNote = viewModel::setAccountNote,
                     onExportCsv = {
                         shareCsvText(viewModel.buildCurrentCsv(), "TakipAnaliz Tarama Sonuçları.csv")
                     },
+                    onOpenDiff = {
+                        viewModel.closeScanResultsSheet()
+                        viewModel.openProHub(AppHubSection.DIFF)
+                    },
+                    onOpenPaywall = { feature -> viewModel.openPaywall(feature) },
+                    onRecordOpenedProfile = viewModel::recordOpenedProfile,
+                    onNotify = { msg, isErr -> viewModel.showToast(msg, isErr) },
                     onClose = viewModel::closeScanResultsSheet
                 )
                 SnackbarHost(
@@ -758,17 +1037,98 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                     isProActive = isProActive,
                     themeMode = uiState.themeMode,
                     palette = uiState.themePalette,
+                    language = language,
                     analytics = advancedAnalytics,
+                    achievements = achievements,
                     rules = rules,
+                    warmupPlan = warmupPlan,
+                    templates = templates,
+                    appLock = appLock,
+                    profiles = profiles,
+                    activeProfileId = activeProfileId,
+                    snapshots = snapshots,
+                    diffResult = diffResult,
+                    recentUnfollowed = recentUnfollowed,
+                    gridSlots = gridSlots,
+                    hashtagFolders = hashtagFolders,
+                    calendarItems = calendarItems,
+                    reminder = reminder,
+                    mediaRecords = mediaRecords,
+                    isDownloadingMedia = isDownloadingMedia,
+                    mediaDownloadProgress = mediaDownloadProgress,
+                    mediaDownloadStatus = mediaDownloadStatus,
+                    quickNotes = quickNotes,
+                    growthCampaigns = growthCampaigns,
+                    completedMissionIds = completedMissionIds,
+                    currentFollowersHint = snapshots.firstOrNull()?.followersCount ?: 500,
                     whitelistCount = whitelist.size,
                     onSelectSection = viewModel::selectProHubSection,
                     onSelectStudioTab = viewModel::selectStudioTab,
                     onLaunchFeature = ::handleFeatureLaunch,
                     onUpdateRules = viewModel::updateRules,
+                    onUpdateWarmupPlan = viewModel::updateWarmupPlan,
+                    onApplyWarmupLimit = viewModel::applyWarmupLimit,
+                    onApplyTemplate = viewModel::applyTemplate,
+                    onSaveTemplate = viewModel::saveCurrentAsTemplate,
+                    onDeleteTemplate = viewModel::deleteTemplate,
+                    onComputeDiff = viewModel::computeDiff,
+                    onClearRecentUnfollowed = viewModel::clearRecentUnfollowed,
+                    onShareReportCard = ::shareReportCard,
+                    onImportGridPhotos = viewModel::importGridPhotos,
+                    onSwapGridSlots = viewModel::swapGridSlots,
+                    onClearGridSlot = viewModel::clearGridSlot,
+                    onAddHashtagFolder = viewModel::addHashtagFolder,
+                    onRotateHashtagFolder = viewModel::rotateHashtagFolder,
+                    onDeleteHashtagFolder = viewModel::deleteHashtagFolder,
+                    onAddCalendarItem = viewModel::addCalendarItem,
+                    onToggleCalendarDone = viewModel::toggleCalendarDone,
+                    onDeleteCalendarItem = viewModel::deleteCalendarItem,
+                    onUpdateReminder = viewModel::updateReminder,
+                    hasInstagramSession = webController.hasSessionCookie,
+                    onDownloadMediaUrl = viewModel::downloadDirectMediaUrl,
+                    onOpenUrlInScanner = { url, autoCapture ->
+                        viewModel.closeProHub()
+                        viewModel.enterInstagramScanner()
+                        webController.openInstagramUrl(url, autoCapture = autoCapture)
+                    },
+                    onCaptureFromActiveScanner = {
+                        viewModel.closeProHub()
+                        viewModel.enterInstagramScanner()
+                        webController.detectCurrentPageMedia()
+                    },
+                    onDeleteMediaRecord = viewModel::deleteMediaRecord,
+                    onCleanMissingMediaRecords = viewModel::cleanMissingMediaRecords,
+                    onClearAllMediaRecords = viewModel::clearAllMediaRecords,
+                    onAddQuickNote = viewModel::addQuickNote,
+                    onToggleQuickNotePin = viewModel::toggleQuickNotePin,
+                    onDeleteQuickNote = viewModel::deleteQuickNote,
+                    onAddGrowthCampaign = viewModel::addGrowthCampaign,
+                    onToggleGrowthCampaignActive = viewModel::toggleGrowthCampaignActive,
+                    onDeleteGrowthCampaign = viewModel::deleteGrowthCampaign,
+                    onLaunchGrowthCampaign = viewModel::launchGrowthCampaignInAutomation,
+                    onToggleGrowthMission = viewModel::toggleGrowthMission,
+                    activePowerTab = activePowerTab,
+                    speedSnapshot = speedSnapshot,
+                    isBoostingSpeed = isBoostingSpeed,
+                    lastFreedBytesText = lastFreedBytesText,
+                    checkedAuditIds = checkedAuditIds,
+                    onSelectPowerTab = viewModel::selectPowerTab,
+                    onRefreshSpeed = viewModel::refreshSpeedMetrics,
+                    onBoostSpeed = viewModel::boostAppSpeed,
+                    onToggleAuditCheck = viewModel::toggleAuditCheck,
+                    onResetAuditChecks = viewModel::resetAuditChecks,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onSelectPalette = viewModel::setThemePalette,
+                    onSelectLanguage = viewModel::setLanguage,
+                    onSelectProfile = viewModel::selectProfile,
+                    onAddProfile = viewModel::addProfile,
+                    onDeleteProfile = viewModel::deleteProfile,
+                    onConfigurePin = viewModel::configureAppLockPin,
+                    onUpdateAppLock = viewModel::updateAppLock,
+                    onRefreshWidget = { viewModel.refreshHomeWidget(notify = true) },
                     onOpenPaywall = { feature -> viewModel.openPaywall(feature) },
                     onExportBackupJson = { shareText(viewModel.buildFullBackupJson(), "application/json", "TakipAnaliz Yedek.json") },
+                    onImportBackupJson = { backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                     onExportWhitelistTxt = { shareText(viewModel.buildWhitelistTxt(), "text/plain", "TakipAnaliz Beyaz Liste.txt") },
                     onBulkImportWhitelist = viewModel::importWhitelistFromText,
                     onReplayOnboarding = viewModel::reopenOnboarding,
@@ -934,6 +1294,105 @@ fun TakipAnalizApp(viewModel: MainViewModel) {
                 }
             )
         }
+        if (showCapturedMediaSheet) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(9f)
+                    .pointerInput(Unit) {}
+            ) {
+                CapturedMediaSheet(
+                    items = detectedMedia,
+                    isDownloading = isDownloadingMedia,
+                    downloadProgress = mediaDownloadProgress,
+                    statusText = mediaDownloadStatus,
+                    onToggleSelect = viewModel::toggleDetectedMediaSelection,
+                    onSelectAll = viewModel::selectAllDetectedMedia,
+                    onDownloadSelected = viewModel::downloadSelectedMedia,
+                    onRetryFailed = viewModel::retryFailedMedia,
+                    onOpenVault = {
+                        viewModel.closeCapturedMediaSheet()
+                        viewModel.openProHub(AppHubSection.MEDIA)
+                    },
+                    onClose = viewModel::closeCapturedMediaSheet
+                )
+            }
+        }
+
+        if (showInstagramLoginSheet) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(9.5f)
+                    .pointerInput(Unit) {}
+            ) {
+                InstagramLoginSheet(
+                    initialUsername = rememberedInstagramUsername,
+                    hasActiveSession = webController.hasSessionCookie,
+                    isSubmitting = isSubmittingLogin,
+                    statusMessage = loginStatusMessage,
+                    isErrorStatus = loginStatusIsError,
+                    onSubmitAutoLogin = { username, password, rememberUser ->
+                        viewModel.setRememberedInstagramUsername(username, rememberUser)
+                        viewModel.updateLoginFlowStatus(true, "Resmi Instagram girişine bağlanılıyor…", false)
+                        viewModel.enterInstagramScanner()
+                        webController.startInstagramAutoLogin(username, password) { state, msg ->
+                            when (state) {
+                                "progress" -> viewModel.updateLoginFlowStatus(true, msg, false)
+                                "success" -> {
+                                    viewModel.closeInstagramLoginSheet()
+                                    viewModel.enterInstagramScanner()
+                                    viewModel.showToast(msg, false)
+                                }
+                                "2fa", "manual" -> {
+                                    viewModel.closeInstagramLoginSheet()
+                                    viewModel.enterInstagramScanner()
+                                    viewModel.showToast(msg, false)
+                                }
+                                else -> {
+                                    viewModel.updateLoginFlowStatus(false, msg, true)
+                                }
+                            }
+                        }
+                    },
+                    onOpenManualLogin = {
+                        viewModel.closeInstagramLoginSheet()
+                        viewModel.enterInstagramScanner()
+                        webController.openOfficialLoginPage()
+                        viewModel.showToast("Resmi Instagram giriş ekranı açıldı.", false)
+                    },
+                    onClose = viewModel::closeInstagramLoginSheet
+                )
+            }
+        }
+
+        if (isAppLocked && appLock.isEnabled && isProActive) {
+            val canBio = hostActivity?.let { AppLockHelper.canUseBiometric(it) } == true
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(10f)
+                    .pointerInput(Unit) {}
+            ) {
+                AppLockOverlay(
+                    lockSettings = appLock,
+                    canUseBiometric = canBio,
+                    onVerifyPin = viewModel::verifyPin,
+                    onRequestBiometric = {
+                        val act = hostActivity ?: return@AppLockOverlay
+                        AppLockHelper.showBiometricPrompt(
+                            activity = act,
+                            title = AppStrings.pick(language, "TakipAnaliz Kilidi", "Unlock TakipAnaliz"),
+                            subtitle = AppStrings.pick(language, "Devam etmek için doğrulayın", "Verify to continue"),
+                            negativeButtonText = AppStrings.pick(language, "PIN Kullan", "Use PIN"),
+                            onSuccess = viewModel::unlockApp,
+                            onError = { msg -> viewModel.showToast(msg, true) }
+                        )
+                    },
+                    onUnlocked = viewModel::unlockApp
+                )
+            }
+        }
     }
 }
 
@@ -942,6 +1401,7 @@ private fun ModernTwoTabBottomBar(
     selected: AppDestination,
     onSelect: (AppDestination) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     val activeGradient = Brush.linearGradient(
         listOf(
             MaterialTheme.colorScheme.primary,
@@ -969,6 +1429,7 @@ private fun ModernTwoTabBottomBar(
         ) {
             AppDestination.entries.forEach { dest ->
                 val isSelected = selected == dest
+                val navLabel = if (dest == AppDestination.LIVE) AppStrings.navScan(lang) else AppStrings.navAutomation(lang)
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "tab_content_color"
@@ -994,13 +1455,13 @@ private fun ModernTwoTabBottomBar(
                     ) {
                         Icon(
                             imageVector = destinationIcon(dest, isSelected),
-                            contentDescription = dest.label,
+                            contentDescription = navLabel,
                             tint = contentColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = dest.label,
+                            text = navLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),

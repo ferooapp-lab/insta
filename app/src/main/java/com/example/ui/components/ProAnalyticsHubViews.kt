@@ -57,18 +57,30 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Widgets
+import com.example.data.model.AccountProfile
+import com.example.data.model.AchievementBadge
 import com.example.data.model.AdvancedAnalyticsSnapshot
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppLockSettings
 import com.example.data.model.AutomationRuleSettings
+import com.example.data.model.AutomationTemplate
 import com.example.data.model.ProFeatureKey
 import com.example.data.model.ScrollSpeed
 import com.example.data.model.ThemeMode
 import com.example.data.model.ThemePalette
+import com.example.data.model.WarmupPlanState
 import java.util.Locale
 
 @Composable
 fun ProAnalyticsDetailSection(
     analytics: AdvancedAnalyticsSnapshot,
+    achievements: List<AchievementBadge>,
     isProActive: Boolean,
+    onShareReportCard: () -> Unit,
     onOpenPaywall: (ProFeatureKey) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -209,6 +221,24 @@ fun ProAnalyticsDetailSection(
                 BreakdownBar("Hata", if (isProActive) analytics.last30DaysErrors else 0, denom, MaterialTheme.colorScheme.outline)
             }
         }
+
+        // Report Card Share Button
+        OutlinedButton(
+            onClick = { if (isProActive) onShareReportCard() else onOpenPaywall(ProFeatureKey.WIDGET_REPORT) },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+        ) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Görsel PNG Rapor Kartı Paylaş")
+            Spacer(modifier = Modifier.width(6.dp))
+            ProTinyBadge(isUnlocked = isProActive)
+        }
+
+        // Achievements Card (Computed from real local Room stats)
+        AchievementsCard(badges = achievements)
     }
 }
 
@@ -258,18 +288,40 @@ private fun KpiCard(label: String, value: String, accent: Color, modifier: Modif
 @Composable
 fun ProRulesSection(
     rules: AutomationRuleSettings,
+    warmupPlan: WarmupPlanState,
+    templates: List<AutomationTemplate>,
     isProActive: Boolean,
     onUpdateRules: (AutomationRuleSettings) -> Unit,
+    onUpdateWarmupPlan: (WarmupPlanState) -> Unit,
+    onApplyWarmupLimit: (Int) -> Unit,
+    onApplyTemplate: (AutomationTemplate) -> Unit,
+    onSaveTemplate: (String) -> Unit,
+    onDeleteTemplate: (String) -> Unit,
     onOpenPaywall: (ProFeatureKey) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!isProActive) {
             ProLockedBanner(
                 title = "Akıllı Kurallar & Sessiz Saatler",
-                body = "Gece koruması, anahtar kelime kara listesi ve jitter ayarlarını Pro ile aktifleştirin.",
+                body = "Gece koruması, ısınma modu, anahtar kelime kara listesi ve jitter ayarlarını Pro ile aktifleştirin.",
                 onUnlock = { onOpenPaywall(ProFeatureKey.SMART_RULES) }
             )
         }
+
+        WarmupPlanCard(
+            plan = warmupPlan,
+            isProActive = isProActive,
+            onUpdatePlan = onUpdateWarmupPlan,
+            onApplyTodayLimit = onApplyWarmupLimit,
+            onOpenPaywall = onOpenPaywall
+        )
+
+        AutomationTemplatesCard(
+            templates = templates,
+            onApplyTemplate = onApplyTemplate,
+            onSaveCurrentAsTemplate = onSaveTemplate,
+            onDeleteTemplate = onDeleteTemplate
+        )
 
         Card(
             modifier = Modifier
@@ -393,13 +445,25 @@ fun ProRulesSection(
 fun ProSettingsSection(
     themeMode: ThemeMode,
     palette: ThemePalette,
+    language: AppLanguage,
     isProActive: Boolean,
     rules: AutomationRuleSettings,
+    appLock: AppLockSettings,
+    profiles: List<AccountProfile>,
+    activeProfileId: String,
     whitelistCount: Int,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPalette: (ThemePalette) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectProfile: (String) -> Unit,
+    onAddProfile: (String, String, Int) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onConfigurePin: (String) -> Unit,
+    onUpdateAppLock: (AppLockSettings) -> Unit,
+    onRefreshWidget: () -> Unit,
     onOpenPaywall: (ProFeatureKey?) -> Unit,
     onExportBackupJson: () -> Unit,
+    onImportBackupJson: () -> Unit,
     onExportWhitelistTxt: () -> Unit,
     onBulkImportWhitelist: (String) -> Unit,
     onReplayOnboarding: () -> Unit,
@@ -413,6 +477,38 @@ fun ProSettingsSection(
     var showBulkDialog by remember { mutableStateOf(false) }
     var bulkInput by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("4 Haneli Uygulama PIN'i") },
+            text = {
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { raw -> pinInput = raw.filter { it.isDigit() }.take(4) },
+                    label = { Text("4 haneli PIN belirleyin") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pinInput.length == 4,
+                    onClick = {
+                        onConfigurePin(pinInput)
+                        pinInput = ""
+                        showPinDialog = false
+                    }
+                ) { Text("Kaydet") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinDialog = false }) { Text("İptal") }
+            }
+        )
+    }
 
     if (showBulkDialog) {
         AlertDialog(
@@ -533,6 +629,7 @@ fun ProSettingsSection(
                         ThemePalette.SAPPHIRE -> Color(0xFF4F8CFF)
                         ThemePalette.EMERALD -> Color(0xFF10B981)
                         ThemePalette.AMETHYST -> Color(0xFFA855F7)
+                        ThemePalette.GOLD -> Color(0xFFE5B869)
                     }
                     Surface(
                         onClick = { onSelectPalette(p) },
@@ -571,6 +668,79 @@ fun ProSettingsSection(
             }
         }
 
+        // Multi-Account Profiles Card
+        MultiAccountCard(
+            profiles = profiles,
+            activeProfileId = activeProfileId,
+            isProActive = isProActive,
+            onSelectProfile = onSelectProfile,
+            onAddProfile = onAddProfile,
+            onDeleteProfile = onDeleteProfile,
+            onOpenPaywall = { onOpenPaywall(it) }
+        )
+
+        // Language & Security Lock Card
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Dil / Language", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = language == lang
+                        Surface(
+                            onClick = { onSelectLanguage(lang) },
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    lang.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDividerSoft()
+                RuleToggleRow(
+                    title = "Uygulama Kilidi (Biyometrik / PIN)",
+                    subtitle = if (appLock.hasPin) "PIN kayıtlı · Biyometrik doğrulama destekli" else "Etkinleştirince 4 haneli PIN belirlenir",
+                    checked = appLock.isEnabled,
+                    isPro = true,
+                    isProActive = isProActive,
+                    onCheckedChange = { enabled ->
+                        if (!isProActive) {
+                            onOpenPaywall(ProFeatureKey.APP_LOCK)
+                        } else if (enabled && !appLock.hasPin) {
+                            showPinDialog = true
+                        } else {
+                            onUpdateAppLock(appLock.copy(isEnabled = enabled))
+                        }
+                    }
+                )
+                if (appLock.isEnabled && isProActive) {
+                    SettingsActionButton("PIN Değiştir", Icons.Outlined.Fingerprint) {
+                        showPinDialog = true
+                    }
+                }
+                SettingsActionButton("Ana Ekran Widget'ını Güncelle", Icons.Outlined.Widgets, isPro = true, isProActive = isProActive) {
+                    if (!isProActive) onOpenPaywall(ProFeatureKey.WIDGET_REPORT) else onRefreshWidget()
+                }
+            }
+        }
+
         // Data Backup & Whitelist Tools
         Card(
             modifier = Modifier
@@ -583,6 +753,9 @@ fun ProSettingsSection(
                 Text("Veri Yönetimi & Yedekleme", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 SettingsActionButton("Tam JSON Yedek Paylaş", Icons.Outlined.Backup, isPro = true, isProActive = isProActive) {
                     if (!isProActive) onOpenPaywall(ProFeatureKey.FULL_EXPORTS) else onExportBackupJson()
+                }
+                SettingsActionButton("JSON Yedekten Geri Yükle", Icons.Outlined.Restore) {
+                    onImportBackupJson()
                 }
                 SettingsActionButton("Beyaz Liste TXT Paylaş ($whitelistCount)", Icons.Outlined.Description, isPro = true, isProActive = isProActive) {
                     if (!isProActive) onOpenPaywall(ProFeatureKey.FULL_EXPORTS) else onExportWhitelistTxt()
@@ -614,7 +787,7 @@ fun ProSettingsSection(
                 SettingsActionButton("Destek & Geri Bildirim Gönder", Icons.Outlined.Email, onClick = onSendFeedback)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "TakipAnaliz v2.0.0 Pro · Reklamsız · Yerel Veri İşleme",
+                    text = "TakipAnaliz v8.0.0 VIP · 360 Özellik · Ultra Hızlı · Reklamsız",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

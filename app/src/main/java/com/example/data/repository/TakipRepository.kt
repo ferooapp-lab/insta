@@ -22,6 +22,7 @@ import com.example.data.model.ImportResult
 import com.example.data.model.ParsedAccount
 import com.example.data.model.ProfileFollowTarget
 import com.example.data.model.ScrollSpeed
+import com.example.data.model.SnapshotDiffResult
 import com.example.data.model.SnapshotUiSummary
 import com.example.data.model.ThemeMode
 import com.example.data.model.ThemePalette
@@ -338,6 +339,96 @@ class TakipRepository(context: Context) {
             dao.addToWhitelist(WhitelistEntity(username = username, addedAtMillis = now))
         }
         tokens.size
+    }
+
+    suspend fun computeSnapshotDiff(
+        older: SnapshotUiSummary,
+        newer: SnapshotUiSummary
+    ): SnapshotDiffResult = withContext(Dispatchers.IO) {
+        val oldUnf = dao.getUnfollowerUsernames(older.id).map { it.lowercase(Locale.ROOT) }.toSet()
+        val newUnf = dao.getUnfollowerUsernames(newer.id).map { it.lowercase(Locale.ROOT) }.toSet()
+        val newlyUnfollowed = (newUnf - oldUnf).sorted()
+        val returnedFollowers = (oldUnf - newUnf).sorted()
+        val persistent = (oldUnf intersect newUnf).sorted()
+
+        SnapshotDiffResult(
+            olderId = older.id,
+            newerId = newer.id,
+            olderLabel = older.sourceLabel,
+            newerLabel = newer.sourceLabel,
+            newlyUnfollowed = newlyUnfollowed,
+            returnedFollowers = returnedFollowers,
+            persistentUnfollowers = persistent,
+            newFans = emptyList(),
+            followerDelta = newer.followersCount - older.followersCount,
+            followingDelta = newer.followingCount - older.followingCount,
+            unfollowerDelta = newer.unfollowersCount - older.unfollowersCount
+        )
+    }
+
+    suspend fun importFullBackupJson(rawJson: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(rawJson)
+            if (root.optString("app") != "TakipAnaliz") {
+                error("Geçersiz TakipAnaliz yedek dosyası.")
+            }
+
+            root.optJSONObject("automationSettings")?.let { s ->
+                val mode = AutomationMode.entries.firstOrNull { it.name == s.optString("mode") } ?: AutomationMode.FEED
+                val preset = AutomationPreset.entries.firstOrNull { it.name == s.optString("preset") } ?: AutomationPreset.SAFE
+                saveAutomationSettings(
+                    AutomationSettings(
+                        mode = mode,
+                        preset = preset,
+                        sessionLimit = s.optInt("sessionLimit", 15),
+                        dailyLimit = s.optInt("dailyLimit", 35),
+                        minDelaySec = s.optInt("minDelaySec", 10),
+                        maxDelaySec = s.optInt("maxDelaySec", 18),
+                        autoBreakEnabled = s.optBoolean("autoBreakEnabled", true),
+                        breakEveryN = s.optInt("breakEveryN", 5),
+                        breakDurationSec = s.optInt("breakDurationSec", 30),
+                        skipWhitelisted = s.optBoolean("skipWhitelisted", true)
+                    )
+                )
+            }
+
+            root.optJSONObject("rules")?.let { r ->
+                val spd = ScrollSpeed.entries.firstOrNull { it.name == r.optString("scrollSpeed") } ?: ScrollSpeed.NORMAL
+                saveAutomationRules(
+                    loadAutomationRules().copy(
+                        quietHoursEnabled = r.optBoolean("quietHoursEnabled", false),
+                        quietStartHour = r.optInt("quietStartHour", 23),
+                        quietEndHour = r.optInt("quietEndHour", 7),
+                        dailyGoalTarget = r.optInt("dailyGoalTarget", 25),
+                        blockedKeywordsRaw = r.optString("blockedKeywords", "reklam,bahis,kumar,spam"),
+                        jitterPercent = r.optInt("jitterPercent", 20),
+                        maxConsecutiveErrors = r.optInt("maxConsecutiveErrors", 3),
+                        scrollSpeed = spd
+                    )
+                )
+            }
+
+            var restoredWl = 0
+            root.optJSONArray("whitelist")?.let { arr ->
+                val now = System.currentTimeMillis()
+                for (i in 0 until arr.length()) {
+                    val user = arr.optString(i).trim().removePrefix("@").lowercase(Locale.ROOT)
+                    if (user.matches(Regex("^[a-z0-9._]{1,30}$"))) {
+                        dao.addToWhitelist(WhitelistEntity(username = user, addedAtMillis = now))
+                        restoredWl++
+                    }
+                }
+            }
+
+            val totalLikes = root.optInt("totalLikesAllTime", -1)
+            val totalFollows = root.optInt("totalFollowsAllTime", -1)
+            val edit = prefs.edit()
+            if (totalLikes > loadTotalLikeCount()) edit.putInt("auto_total_likes", totalLikes)
+            if (totalFollows > loadTotalFollowCount()) edit.putInt("auto_total_follows", totalFollows)
+            edit.apply()
+
+            "Yedek geri yüklendi! Ayarlar, kurallar ve $restoredWl beyaz liste kaydı güncellendi."
+        }
     }
 
     suspend fun resetAllLocalData() = withContext(Dispatchers.IO) {

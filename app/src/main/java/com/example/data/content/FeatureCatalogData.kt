@@ -25,7 +25,41 @@ enum class FeatureLaunchAction {
     EXPORT_LOGS_CSV,
     EXPORT_BACKUP_JSON,
     EXPORT_WHITELIST_TXT,
-    TOGGLE_THEME
+    TOGGLE_THEME,
+    OPEN_DIFF,
+    OPEN_PLANNER,
+    OPEN_STUDIO_BIO_PREVIEW,
+    OPEN_STUDIO_GRID,
+    OPEN_STUDIO_FOLDERS,
+    IMPORT_BACKUP_JSON,
+    SHARE_REPORT_CARD,
+    OPEN_SECURITY_LOCK,
+    TOGGLE_LANGUAGE,
+    REFRESH_WIDGET,
+    OPEN_MEDIA,
+    CAPTURE_MEDIA,
+    OPEN_STUDIO_RATIO,
+    OPEN_STUDIO_GIVEAWAY,
+    OPEN_STUDIO_CAPTION,
+    OPEN_AUTOMATION_REELS,
+    OPEN_AUTOMATION_EXPLORE,
+    OPEN_PLANNER_NOTES,
+    OPEN_RESULTS_UNFOLLOWERS,
+    OPEN_RESULTS_FANS,
+    OPEN_RESULTS_MUTUALS,
+    OPEN_RESULTS_WHITELIST,
+    OPEN_RESULTS_QUEUE,
+    OPEN_PLAN_COMPARE,
+    OPEN_GROWTH,
+    OPEN_POWER_SPEED,
+    OPEN_POWER_CALC,
+    OPEN_POWER_HOOKS,
+    OPEN_POWER_CTA,
+    OPEN_POWER_REPLIES,
+    OPEN_POWER_STORIES,
+    OPEN_POWER_CAROUSEL,
+    OPEN_POWER_FORMAT,
+    OPEN_POWER_CHECKS
 }
 
 data class FeatureCatalogEntry(
@@ -46,8 +80,19 @@ object FeatureCatalogData {
 
     val allCategories: List<String> = listOf(
         "Tümü",
+        "Hız & Performans",
+        "Hesaplayıcılar",
+        "Kanca Bankası",
+        "CTA Şablonları",
+        "DM & Yanıtlar",
+        "Hikaye Fikirleri",
+        "Carousel Kalıpları",
+        "Biçimlendirme",
+        "Hesap Kontrol",
         "Tarama & Takipçi",
+        "Takipçi Kazanma",
         "Otomasyon",
+        "Medya İndirici",
         "Güvenlik & Kurallar",
         "Analitik & Rapor",
         "İçerik Stüdyosu",
@@ -56,18 +101,18 @@ object FeatureCatalogData {
         "Google Play & Gizlilik"
     )
 
-    val entries: List<FeatureCatalogEntry> = listOf(
+    private val baseEntries: List<FeatureCatalogEntry> = listOf(
         // 1. Tarama & Takipçi (15)
         FeatureCatalogEntry(1, "Tarama & Takipçi", "Canlı Takip Etmeyenler Tarayıcısı", "Instagram web oturumu ile geri takip etmeyenleri tespit eder", false, FeatureLaunchAction.OPEN_SCANNER),
         FeatureCatalogEntry(2, "Tarama & Takipçi", "Tek Dokunuşla Panel Enjeksiyonu", "Takip Etmeyenler v2.5.2 arayüzünü otomatik açar", false, FeatureLaunchAction.OPEN_SCANNER),
         FeatureCatalogEntry(3, "Tarama & Takipçi", "Tarama Geçmişi Kayıtları", "Her canlı tarama Room veritabanında saklanır", false, FeatureLaunchAction.OPEN_RESULTS),
         FeatureCatalogEntry(4, "Tarama & Takipçi", "Yeni Takip Etmeyen Rozeti", "Önceki taramayla karşılaştırıp farkı gösterir", false, FeatureLaunchAction.OPEN_RESULTS),
         FeatureCatalogEntry(5, "Tarama & Takipçi", "Anlık Kullanıcı Adı Arama", "Sonuç listesinde canlı filtreleme", false, FeatureLaunchAction.OPEN_RESULTS),
-        FeatureCatalogEntry(6, "Tarama & Takipçi", "Takip Etmeyenler Filtresi", "Sadece geri takip etmeyenleri listeler", false, FeatureLaunchAction.OPEN_RESULTS),
-        FeatureCatalogEntry(7, "Tarama & Takipçi", "Hayranlar (Fans) Filtresi", "Sizi takip edip takip etmediklerinizi gösterir", false, FeatureLaunchAction.OPEN_RESULTS),
-        FeatureCatalogEntry(8, "Tarama & Takipçi", "Karşılıklı Takip Filtresi", "Karşılıklı bağlantıları listeler", false, FeatureLaunchAction.OPEN_RESULTS),
-        FeatureCatalogEntry(9, "Tarama & Takipçi", "Beyaz Liste (Koruma) Filtresi", "Takipten çıkarılmayacak hesapları gruplar", false, FeatureLaunchAction.OPEN_RESULTS),
-        FeatureCatalogEntry(10, "Tarama & Takipçi", "Tek Dokunuşla Beyaz Liste Kalkanı", "Her satırdan anında koruma açıp kapatma", false, FeatureLaunchAction.OPEN_RESULTS),
+        FeatureCatalogEntry(6, "Tarama & Takipçi", "Takip Etmeyenler Filtresi", "Sadece geri takip etmeyenleri listeler", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(7, "Tarama & Takipçi", "Hayranlar (Fans) Filtresi", "Sizi takip edip takip etmediklerinizi gösterir", false, FeatureLaunchAction.OPEN_RESULTS_FANS),
+        FeatureCatalogEntry(8, "Tarama & Takipçi", "Karşılıklı Takip Filtresi", "Karşılıklı bağlantıları listeler", false, FeatureLaunchAction.OPEN_RESULTS_MUTUALS),
+        FeatureCatalogEntry(9, "Tarama & Takipçi", "Beyaz Liste (Koruma) Filtresi", "Takipten çıkarılmayacak hesapları gruplar", false, FeatureLaunchAction.OPEN_RESULTS_WHITELIST),
+        FeatureCatalogEntry(10, "Tarama & Takipçi", "Tek Dokunuşla Beyaz Liste Kalkanı", "Her satırdan anında koruma açıp kapatma", false, FeatureLaunchAction.OPEN_RESULTS_WHITELIST),
         FeatureCatalogEntry(11, "Tarama & Takipçi", "Instagram Profiline Direkt Geçiş", "İlgili hesabı tek dokunuşla açar", false, FeatureLaunchAction.OPEN_RESULTS),
         FeatureCatalogEntry(12, "Tarama & Takipçi", "Monogram Renkli Avatarlar", "Hızlı tarama için otomatik kullanıcı simgeleri", false, FeatureLaunchAction.OPEN_RESULTS),
         FeatureCatalogEntry(13, "Tarama & Takipçi", "Masaüstü / Mobil Görünüm Anahtarı", "Web tarayıcı User-Agent geçişi", false, FeatureLaunchAction.OPEN_SCANNER),
@@ -179,6 +224,198 @@ object FeatureCatalogData {
         FeatureCatalogEntry(105, "Google Play & Gizlilik", "Şifre Saklamayan Web Oturumu", "Kimlik bilgileri sadece resmi Instagram sayfasında", false, FeatureLaunchAction.OPEN_LEGAL_PRIVACY),
         FeatureCatalogEntry(106, "Google Play & Gizlilik", "AccessibilityService Olmadan Çalışma", "Google Play politikalarına tam uyumlu mimari", false, FeatureLaunchAction.OPEN_DATA_SAFETY),
         FeatureCatalogEntry(107, "Google Play & Gizlilik", "Minimum İzin Güvenlik Modeli", "Geniş depolama veya rehber izni istemez", false, FeatureLaunchAction.OPEN_DATA_SAFETY),
-        FeatureCatalogEntry(108, "Google Play & Gizlilik", "Uygulama Sürüm & Destek Merkezi", "v2.0.0 Pro bilgi, paylaşım ve e-posta desteği", false, FeatureLaunchAction.OPEN_SETTINGS)
+        FeatureCatalogEntry(108, "Google Play & Gizlilik", "Uygulama Sürüm & Destek Merkezi", "v8.0.0 VIP bilgi, paylaşım ve e-posta desteği", false, FeatureLaunchAction.OPEN_SETTINGS),
+
+        // 9. v3.0 Gelişmiş Araçlar (109-140)
+        FeatureCatalogEntry(109, "Analitik & Rapor", "İki Tarama Karşılaştırma (Diff)", "Eski ve yeni taramayı seçip farkları anında görün", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(110, "Analitik & Rapor", "Yeni Takipten Çıkanlar Listesi", "İki tarama arasında kaybolan takipçileri listeler", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(111, "Analitik & Rapor", "Geri Dönen Takipçiler", "Tekrar takip etmeye başlayan hesapları yakalar", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(112, "Analitik & Rapor", "Ortak Kalan Takip Etmeyenler", "İki taramada da değişmeyen hesapları gösterir", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(113, "Analitik & Rapor", "Takipçi / Takip Edilen Delta Özeti", "Net değişim oklarıyla trend analizi", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(114, "Tarama & Takipçi", "Son Çıkarılanlar Geçmişi", "Instagram'da açtığınız son hesapları kaydeder", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(115, "Tarama & Takipçi", "Çoklu Hesap Profilleri (Pro)", "Farklı hesapları ayrı profil altında yönetin", true, FeatureLaunchAction.OPEN_SETTINGS, ProFeatureKey.MULTI_ACCOUNT),
+        FeatureCatalogEntry(116, "Tarama & Takipçi", "Profil Bazlı Günlük Hedef", "Her hesap profiline özel hedef tanımlama", true, FeatureLaunchAction.OPEN_SETTINGS, ProFeatureKey.MULTI_ACCOUNT),
+        FeatureCatalogEntry(117, "Tarama & Takipçi", "Hızlı Profil Geçişi", "Tek dokunuşla aktif profili değiştirme", true, FeatureLaunchAction.OPEN_SETTINGS, ProFeatureKey.MULTI_ACCOUNT),
+        FeatureCatalogEntry(118, "Otomasyon", "Kademeli Isınma Modu (Warm-Up)", "7–14 günlük güvenli limit artırma planı", true, FeatureLaunchAction.OPEN_RULES, ProFeatureKey.WARMUP_PLAN),
+        FeatureCatalogEntry(119, "Otomasyon", "Isınma Günlük Öneri Uygulayıcı", "Bugünün güvenli limitini tek dokunuşla uygular", true, FeatureLaunchAction.OPEN_RULES, ProFeatureKey.WARMUP_PLAN),
+        FeatureCatalogEntry(120, "Otomasyon", "Hazır Görev Şablonları", "Sabah Hikaye, Akşam Gönderi ve Güvenli Isınma", false, FeatureLaunchAction.OPEN_RULES),
+        FeatureCatalogEntry(121, "Otomasyon", "Özel Otomasyon Şablonu Kaydet", "Mevcut ayarlarınızı isimli şablon olarak saklayın", false, FeatureLaunchAction.OPEN_RULES),
+        FeatureCatalogEntry(122, "Otomasyon", "Şablon Tek Dokunuşla Yükle", "Tüm gecikme ve mola ayarlarını anında uygular", false, FeatureLaunchAction.OPEN_RULES),
+        FeatureCatalogEntry(123, "İçerik Stüdyosu", "Canlı Instagram Bio Önizleyici", "Profil kartı simülatöründe satır kırılımı testi", false, FeatureLaunchAction.OPEN_STUDIO_BIO_PREVIEW),
+        FeatureCatalogEntry(124, "İçerik Stüdyosu", "9'lu Grid (Vitrin) Planlayıcı", "Sıfır izinli Fotoğraf Seçici ile 3×3 düzen testi", false, FeatureLaunchAction.OPEN_STUDIO_GRID),
+        FeatureCatalogEntry(125, "İçerik Stüdyosu", "Grid Fotoğraf Yer Değiştirme", "Görsellerin sırasını dokunarak değiştirin", false, FeatureLaunchAction.OPEN_STUDIO_GRID),
+        FeatureCatalogEntry(126, "İçerik Stüdyosu", "Yerel Küçük Resim Önbelleği", "Grid önizlemeleri uygulama kapansa da kaybolmaz", false, FeatureLaunchAction.OPEN_STUDIO_GRID),
+        FeatureCatalogEntry(127, "İçerik Stüdyosu", "Kişisel Hashtag Klasörleri", "Etiket setlerinizi kategorize edip saklayın", false, FeatureLaunchAction.OPEN_STUDIO_FOLDERS),
+        FeatureCatalogEntry(128, "İçerik Stüdyosu", "Hashtag Rotasyon Karıştırıcı", "Her gönderide farklı sıralama ile spam riskini azaltır", false, FeatureLaunchAction.OPEN_STUDIO_FOLDERS),
+        FeatureCatalogEntry(129, "İçerik Stüdyosu", "Haftalık İçerik Takvimi", "Gönderi, Reels, Hikaye ve Kaydırmalı planlayıcı", false, FeatureLaunchAction.OPEN_PLANNER),
+        FeatureCatalogEntry(130, "İçerik Stüdyosu", "Günlük Paylaşım Hatırlatıcısı", "Seçilen saatte yerel bildirim uyarısı", false, FeatureLaunchAction.OPEN_PLANNER),
+        FeatureCatalogEntry(131, "Dışa Aktarım & Yedek", "JSON Yedekten Geri Yükleme", "Önceki tam yedeği tek dokunuşla geri alır", false, FeatureLaunchAction.IMPORT_BACKUP_JSON),
+        FeatureCatalogEntry(132, "Analitik & Rapor", "Görsel PNG Rapor Kartı Paylaş", "1080×1350 yüksek çözünürlüklü özet kartı", true, FeatureLaunchAction.SHARE_REPORT_CARD, ProFeatureKey.WIDGET_REPORT),
+        FeatureCatalogEntry(133, "Tema & Kişiselleştirme", "Ana Ekran Widget'ı (Canlı)", "Beğeni, takip, skor ve takip etmeyen özeti", true, FeatureLaunchAction.REFRESH_WIDGET, ProFeatureKey.WIDGET_REPORT),
+        FeatureCatalogEntry(134, "Güvenlik & Kurallar", "Biyometrik Uygulama Kilidi", "Parmak izi veya yüz tanıma ile koruma", true, FeatureLaunchAction.OPEN_SECURITY_LOCK, ProFeatureKey.APP_LOCK),
+        FeatureCatalogEntry(135, "Güvenlik & Kurallar", "4 Haneli PIN Koruması (SHA-256)", "Biyometri olmayan cihazlar için güvenli yedek kilit", true, FeatureLaunchAction.OPEN_SECURITY_LOCK, ProFeatureKey.APP_LOCK),
+        FeatureCatalogEntry(136, "Güvenlik & Kurallar", "Arka Plana Geçince Otomatik Kilit", "Uygulama gizlendiğinde tekrar doğrulama ister", true, FeatureLaunchAction.OPEN_SECURITY_LOCK, ProFeatureKey.APP_LOCK),
+        FeatureCatalogEntry(137, "Analitik & Rapor", "9'lu Başarım & Rozet Sistemi", "Gerçek kullanım verilerinden hesaplanan rozetler", false, FeatureLaunchAction.OPEN_ANALYTICS_HUB),
+        FeatureCatalogEntry(138, "Tema & Kişiselleştirme", "Türkçe / English Dil Seçimi", "Yeniden başlatmadan anlık dil geçişi", false, FeatureLaunchAction.TOGGLE_LANGUAGE),
+        FeatureCatalogEntry(139, "Google Play & Gizlilik", "Zero-Permission Photo Picker", "Geniş galeri izni istemeden güvenli görsel seçimi", false, FeatureLaunchAction.OPEN_STUDIO_GRID),
+        FeatureCatalogEntry(140, "Google Play & Gizlilik", "Exact Alarm Olmadan Hatırlatıcı", "Play politikasına tam uyumlu AlarmManager planlaması", false, FeatureLaunchAction.OPEN_PLANNER),
+
+        // 10. v4.0 HD Medya İndirici, Modern Otomasyon & Üretici Araçları (141-180)
+        FeatureCatalogEntry(141, "Medya İndirici", "HD Fotoğraf İndirme (MediaStore)", "Sıfır depolama izniyle yüksek çözünürlüklü görsel kaydı", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(142, "Medya İndirici", "HD Video & Reels İndirme", "MP4/WebM videoları doğrudan Movies/TakipAnaliz klasörüne kaydeder", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(143, "Medya İndirici", "Tek Dokunuş WebView Medya Yakalayıcı", "Açık gönderi, hikaye veya Reels üzerindeki tüm medyaları listeler", false, FeatureLaunchAction.CAPTURE_MEDIA),
+        FeatureCatalogEntry(144, "Medya İndirici", "Carousel (Çoklu Gönderi) Toplu Seçim", "Bir gönderideki birden fazla görseli tek seferde indirin", false, FeatureLaunchAction.CAPTURE_MEDIA),
+        FeatureCatalogEntry(145, "Medya İndirici", "Video Kapak Görseli (Poster) Yakalama", "Reels ve videoların kapak fotoğrafını ayrı kaydedin", false, FeatureLaunchAction.CAPTURE_MEDIA),
+        FeatureCatalogEntry(146, "Medya İndirici", "Doğrudan URL Medya İndirici", "Panodan yapıştırılan https:// fotoğraf/video linklerini indirir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(147, "Medya İndirici", "Instagram Linkini Tarayıcıda Aç", "Gönderi veya Reels linkini tek tıkla yakalamaya hazır açar", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(148, "Medya İndirici", "İndirilenler Arşivi (Vault)", "Tüm kayıtlı fotoğraf ve videoların yerel geçmişi", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(149, "Medya İndirici", "Fotoğraf / Video Arşiv Filtresi", "Arşivi medya türüne göre anında filtreleme", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(150, "Medya İndirici", "Toplam Depolama Boyut Sayacı", "İndirilen medyaların MB/KB özetini gösterir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(151, "Medya İndirici", "Canlı İndirme İlerleme Çubuğu", "Yüzdelik aktarım ve güvenlik boyut limiti (80 MB)", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(152, "Medya İndirici", "Arşivden Tek Dokunuş Paylaş & Aç", "Galeri görüntüleyici veya WhatsApp/DM paylaşımı", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(153, "Otomasyon", "Modern Çift Halkalı Kokpit", "Günlük ve oturum ilerlemesini iç içe canlı halkada gösterir", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(154, "Otomasyon", "Canlı İşlem Hızı (İşlem / Dakika)", "Oturum boyunca gerçek zamanlı hız ölçümü", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(155, "Otomasyon", "Tahmini Bitiş Süresi (ETA)", "Oturumun bitmesine kalan süreyi dinamik hesaplar", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(156, "Otomasyon", "Oturum Kronometresi", "Aktif çalışmanın geçen süresini saniye saniye gösterir", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(157, "Otomasyon", "Canlı Nabız Durum Göstergesi", "Çalışıyor / Mola / Duraklatıldı / Limit görsel sinyali", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(158, "Otomasyon", "Reels İzle & Otomatik Beğen (Pro)", "Dikey Reels akışında izleyip doğal beğeni yapar", true, FeatureLaunchAction.OPEN_AUTOMATION_REELS, ProFeatureKey.REELS_EXPLORE_AUTO),
+        FeatureCatalogEntry(159, "Otomasyon", "Keşfet / Hashtag Beğenici (Pro)", "Hedef #etiket altındaki gönderileri otomatik işler", true, FeatureLaunchAction.OPEN_AUTOMATION_EXPLORE, ProFeatureKey.REELS_EXPLORE_AUTO),
+        FeatureCatalogEntry(160, "Otomasyon", "İzleme Bekleme Süresi (Dwell Time)", "Beğenmeden önce 1–12 sn doğal izleme ayarı", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(161, "Otomasyon", "Doğal Beğenme Olasılığı (%)", "Bazı içerikleri bilerek pas geçip insan gibi davranır", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(162, "Otomasyon", "Hızlı Görev Şablon Çubuğu", "Kayıtlı şablonları otomasyon ekranında tek tık uygular", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(163, "Otomasyon", "Filtrelenebilir İşlem Günlüğü", "Tümü / Beğeni / Takip / Atlanan / Uyarı hızlı filtreleri", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(164, "Otomasyon", "Otomatik 4'lü Aksiyon Dağılımı", "Gönderi, Hikaye, Takip ve Atlanan tek satırda", false, FeatureLaunchAction.OPEN_AUTOMATION),
+        FeatureCatalogEntry(165, "İçerik Stüdyosu", "En-Boy Oranı Rehberi (1:1–16:9)", "Doğru Instagram piksel boyutlarıyla önizleme", false, FeatureLaunchAction.OPEN_STUDIO_RATIO),
+        FeatureCatalogEntry(166, "İçerik Stüdyosu", "Reels Güvenli Alan (Safe-Zone) Maskesi", "Butonların yazılarınızı kapatmasını önler", false, FeatureLaunchAction.OPEN_STUDIO_RATIO),
+        FeatureCatalogEntry(167, "İçerik Stüdyosu", "3×3 Kompozisyon Kılavuzu", "Üçler kuralı çizgilerini açıp kapatın", false, FeatureLaunchAction.OPEN_STUDIO_RATIO),
+        FeatureCatalogEntry(168, "İçerik Stüdyosu", "Çekiliş & Yorum Seçici", "Katılımcı listesinden adil ve rastgele kazanan seçer", false, FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY),
+        FeatureCatalogEntry(169, "İçerik Stüdyosu", "Çift Katılımcı Otomatik Temizleme", "Aynı hesabı çekilişte tek hak sayar", false, FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY),
+        FeatureCatalogEntry(170, "İçerik Stüdyosu", "Asıl & Yedek Talihli Belirleme", "10 asıl ve 10 yedeğe kadar anında seçim", false, FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY),
+        FeatureCatalogEntry(171, "İçerik Stüdyosu", "Çekiliş Sonucunu Tek Tık Kopyala", "Hikaye/gönderide paylaşmaya hazır özet metin", false, FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY),
+        FeatureCatalogEntry(172, "İçerik Stüdyosu", "Akıllı Açıklama Karakter/Kelime Sayacı", "2200 karakter, kelime, #etiket ve @bahsetme ölçümü", false, FeatureLaunchAction.OPEN_STUDIO_CAPTION),
+        FeatureCatalogEntry(173, "İçerik Stüdyosu", "BÜYÜK / küçük Harf Dönüştürücü", "Türkçe karakter uyumlu hızlı metin dönüşümü", false, FeatureLaunchAction.OPEN_STUDIO_CAPTION),
+        FeatureCatalogEntry(174, "İçerik Stüdyosu", "Hashtag Otomatik Temizleyici", "Açıklamadan tüm etiketleri tek tık kaldırır", false, FeatureLaunchAction.OPEN_STUDIO_CAPTION),
+        FeatureCatalogEntry(175, "İçerik Stüdyosu", "Görünmez Satır Boşluğu Koruyucu", "Instagram'ın satırları birleştirmesini önler", false, FeatureLaunchAction.OPEN_STUDIO_CAPTION),
+        FeatureCatalogEntry(176, "İçerik Stüdyosu", "Hazır Etkileşim CTA Bankası", "Kaydet, paylaş ve yorum çağrısı ekleme", false, FeatureLaunchAction.OPEN_STUDIO_CAPTION),
+        FeatureCatalogEntry(177, "İçerik Stüdyosu", "Hızlı İçerik & Hook Notları", "Fikir, Reels kancası ve iş birliği not defteri", false, FeatureLaunchAction.OPEN_PLANNER_NOTES),
+        FeatureCatalogEntry(178, "İçerik Stüdyosu", "Not Sabitleme (Pin) & Kategoriler", "Önemli fikirleri listenin en üstünde tutun", false, FeatureLaunchAction.OPEN_PLANNER_NOTES),
+        FeatureCatalogEntry(179, "Google Play & Gizlilik", "MediaStore Zero-Permission Kayıt", "READ_MEDIA_IMAGES/VIDEO olmadan galeriye kaydetme", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(180, "Google Play & Gizlilik", "Güvenlik Skoru İnsanlaştırma Bonusu", "İzleme süresi ve doğal atlama skora etki eder", false, FeatureLaunchAction.OPEN_AUTOMATION),
+
+        // 11. v5.0 Google Play Tarzı Takipçi Yöneticisi & Free/Pro Ayrımı (181-205)
+        FeatureCatalogEntry(181, "Tarama & Takipçi", "Geri Takip Oranı (%) Göstergesi", "Takip ettiğiniz hesapların yüzde kaçının geri döndüğünü ölçer", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(182, "Tarama & Takipçi", "Sıralı Güvenli Bırakma Kuyruğu", "10 hesaba kadar adım adım inceleyip güvenle çıkarın", false, FeatureLaunchAction.OPEN_RESULTS_QUEUE),
+        FeatureCatalogEntry(183, "Tarama & Takipçi", "Sınırsız Bırakma Kuyruğu (Pro)", "10 üzeri tüm takip etmeyenleri tek kuyrukta yönetin", true, FeatureLaunchAction.OPEN_RESULTS_QUEUE, ProFeatureKey.UNFOLLOW_QUEUE),
+        FeatureCatalogEntry(184, "Tarama & Takipçi", "Günlük Güvenli Bırakma Sayacı", "Hesap sağlığı için günlük 20 bırakma hedefini izler", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(185, "Tarama & Takipçi", "Genişletilmiş Bırakma Limiti (60/gün)", "Pro ile günlük güvenli bırakma hedefini 60'a yükseltin", true, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS, ProFeatureKey.UNFOLLOW_QUEUE),
+        FeatureCatalogEntry(186, "Tarama & Takipçi", "Bırakıldı ✓ İşaretleme & Geri Al", "İlgilendiğiniz hesapları işaretleyip durumu kalıcı saklar", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(187, "Tarama & Takipçi", "Bırakılanları Gizle Filtresi", "Sadece henüz işlem yapmadığınız hesaplara odaklanın", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(188, "Tarama & Takipçi", "Kişisel Hesap Notu & Etiketleme", "Arkadaş, Marka, Müşteri veya özel not ekleyin", false, FeatureLaunchAction.OPEN_RESULTS),
+        FeatureCatalogEntry(189, "Tarama & Takipçi", "A → Z ve Z → A Alfabetik Sıralama", "Takip listelerini tek dokunuşla sıralayın", false, FeatureLaunchAction.OPEN_RESULTS),
+        FeatureCatalogEntry(190, "Tarama & Takipçi", "En Yeni / En Eski Tarih Sıralaması", "Zaman damgasına göre en eski veya yeni bağlantıları görün", false, FeatureLaunchAction.OPEN_RESULTS),
+        FeatureCatalogEntry(191, "Tarama & Takipçi", "Filtreli Kullanıcı Adı Toplu Kopyala", "Ekrandaki tüm @kullanıcı adlarını tek tık panoya alır", false, FeatureLaunchAction.OPEN_RESULTS),
+        FeatureCatalogEntry(192, "Tarama & Takipçi", "2×3 Etkileşimli Ana Ekran Özeti", "Takip etmeyen, hayran, karşılıklı ve korunan KPI kartları", false, FeatureLaunchAction.OPEN_SCANNER),
+        FeatureCatalogEntry(193, "Tarama & Takipçi", "Tek Tık Hayranlar Listesi Açılış", "Sizi takip edip dönmediklerinize doğrudan gider", false, FeatureLaunchAction.OPEN_RESULTS_FANS),
+        FeatureCatalogEntry(194, "Tarama & Takipçi", "Tek Tık Karşılıklı Takip Açılış", "Sadık bağlantılarınızı anında listeler", false, FeatureLaunchAction.OPEN_RESULTS_MUTUALS),
+        FeatureCatalogEntry(195, "Tarama & Takipçi", "Günlük Bırakma Sayacını Sıfırla", "Yeni oturum için sayacı onaylı sıfırlama", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(196, "Google Play & Gizlilik", "Ücretsiz vs Pro Karşılaştırma Tablosu", "Tüm plan farklarını yan yana şeffaf olarak inceleyin", false, FeatureLaunchAction.OPEN_PLAN_COMPARE),
+        FeatureCatalogEntry(197, "Google Play & Gizlilik", "Ücretsiz / Pro Katalog Filtresi", "Özellikleri plan türüne göre anında ayırın", false, FeatureLaunchAction.OPEN_PLAN_COMPARE),
+        FeatureCatalogEntry(198, "Google Play & Gizlilik", "Görünür ÜCRETSİZ / PRO Rozetleri", "Her özellik satırında net plan etiketi", false, FeatureLaunchAction.OPEN_PLAN_COMPARE),
+        FeatureCatalogEntry(199, "Tema & Kişiselleştirme", "Ana Sayfa Hızlı TR / EN Anahtarı", "Üst çubuktan tek dokunuşla anlık dil geçişi", false, FeatureLaunchAction.TOGGLE_LANGUAGE),
+        FeatureCatalogEntry(200, "Tema & Kişiselleştirme", "Aktif Profil & FREE/PRO Başlık Rozeti", "Hangi hesap ve planın aktif olduğunu anında görün", false, FeatureLaunchAction.OPEN_SETTINGS),
+        FeatureCatalogEntry(201, "Tarama & Takipçi", "Kuyruktan Tek Tık Koru & Geç", "Takip etmeyen listeden çıkmadan beyaz listeye alın", false, FeatureLaunchAction.OPEN_RESULTS_QUEUE),
+        FeatureCatalogEntry(202, "Tarama & Takipçi", "Kuyruktan Doğrudan Instagram Aç", "Profili resmi uygulamada açıp güvenle kontrol edin", false, FeatureLaunchAction.OPEN_RESULTS_QUEUE),
+        FeatureCatalogEntry(203, "Analitik & Rapor", "Takipçi Sağlığı Özet Şeridi", "Geri takip %, yeni çıkan ve korunan sayısını tek kartta görün", false, FeatureLaunchAction.OPEN_RESULTS_UNFOLLOWERS),
+        FeatureCatalogEntry(204, "Dışa Aktarım & Yedek", "Kuyruk Sonrası Güvenli Kayıt", "Bırakılan ve açılan tüm hesaplar yerel geçmişte tutulur", false, FeatureLaunchAction.OPEN_DIFF),
+        FeatureCatalogEntry(205, "Google Play & Gizlilik", "Dürüst Plan & Önizleme Şeffaflığı", "Gerçek Google Play Faturalandırma + açık test modu", false, FeatureLaunchAction.OPEN_PAYWALL),
+
+        // 12. v6.0 Ultra-Lüks Tasarım & Organik Takipçi Kazanma Paketi (206-235)
+        FeatureCatalogEntry(206, "Takipçi Kazanma", "Takipçi Büyüme Stüdyosu Merkezi", "Organik takipçi kazanma, görevler ve kampanyalar tek panelde", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(207, "Takipçi Kazanma", "Hedef @Profil Büyüme Kampanyaları", "Rakip ve benzer hesap kitlelerini planlı hedefleyin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(208, "Takipçi Kazanma", "Niş #Hashtag Keşfet Kampanyaları", "Sektörünüzdeki yüksek etkileşimli etiketleri yönetin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(209, "Takipçi Kazanma", "Sınırsız Büyüme Kampanyası (Pro)", "2 üzeri çoklu @profil ve #etiket kampanyası oluşturun", true, FeatureLaunchAction.OPEN_GROWTH, ProFeatureKey.GROWTH_SUITE),
+        FeatureCatalogEntry(210, "Takipçi Kazanma", "Kampanyadan Tek Tık Otomasyon", "Seçili @hedef veya #etiketi doğrudan otomasyonda başlatır", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(211, "Takipçi Kazanma", "Kampanya Günlük Hedef Kaydırıcısı", "Her kampanya için 5–45 arası güvenli limit belirleyin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(212, "Takipçi Kazanma", "Kampanya Duraklat / Aktifleştir", "İstediğiniz kampanyayı silmeden bekletin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(213, "Takipçi Kazanma", "Günlük 7'li Büyüme Görev Listesi", "Her gün yenilenen organik büyüme kontrol listesi", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(214, "Takipçi Kazanma", "Büyüme XP & İlerleme Çubuğu", "Tamamlanan görevlerle günlük performans takibi", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(215, "Takipçi Kazanma", "Takipçi Dönüşüm Hunisi Hesaplayıcı", "Ziyaret → takip dönüşümü ile haftalık/aylık tahmin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(216, "Takipçi Kazanma", "Kilometre Taşı Gün Hesabı (1K–250K)", "Hedef takipçi sayısına kalan tahmini gün sayısı", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(217, "Takipçi Kazanma", "Ortak Reels (Collab) DM Şablonu", "Diğer üreticilerle çapraz büyüme mesajı", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(218, "Takipçi Kazanma", "Hikaye Takası (S4S) DM Şablonu", "Karşılıklı tanıtım için hazır davet metni", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(219, "Takipçi Kazanma", "Canlı Yayın / Konuk Davet Şablonu", "Ortak yayınla kitle paylaşımı için profesyonel metin", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(220, "Takipçi Kazanma", "VIP Marka Sponsorluk DM Şablonu", "Sponsorluk ve PR iş birlikleri için kurumsal teklif", true, FeatureLaunchAction.OPEN_GROWTH, ProFeatureKey.GROWTH_SUITE),
+        FeatureCatalogEntry(221, "Takipçi Kazanma", "Yeni Takipçi Karşılama Şablonu", "Yeni takipçiyi sadık topluluğa çeviren DM metni", true, FeatureLaunchAction.OPEN_GROWTH, ProFeatureKey.GROWTH_SUITE),
+        FeatureCatalogEntry(222, "Takipçi Kazanma", "Çekiliş Ortaklığı Davet Şablonu", "Ortak çekilişle hızlı organik takipçi erişimi", true, FeatureLaunchAction.OPEN_GROWTH, ProFeatureKey.GROWTH_SUITE),
+        FeatureCatalogEntry(223, "Takipçi Kazanma", "Güvenli Büyüme Altın Kuralları", "Spam riskini sıfırlayan 5 altın organik büyüme kuralı", false, FeatureLaunchAction.OPEN_GROWTH),
+        FeatureCatalogEntry(224, "Takipçi Kazanma", "Çift Modlu Ana Ekran Geçişi", "Tek dokunuşla Çıkarma ↔ Kazanma panelleri arası geçiş", false, FeatureLaunchAction.OPEN_SCANNER),
+        FeatureCatalogEntry(225, "Takipçi Kazanma", "Reels Keşfet Etkileşim Kısayolu", "Kazanma panelinden doğrudan Reels otomasyonuna geçiş", true, FeatureLaunchAction.OPEN_AUTOMATION_REELS, ProFeatureKey.REELS_EXPLORE_AUTO),
+        FeatureCatalogEntry(226, "Takipçi Kazanma", "Hashtag Beğeni Etkileşim Kısayolu", "Kazanma panelinden keşfet etiket beğenisine geçiş", true, FeatureLaunchAction.OPEN_AUTOMATION_EXPLORE, ProFeatureKey.REELS_EXPLORE_AUTO),
+        FeatureCatalogEntry(227, "Tema & Kişiselleştirme", "Altın Obsidyen Lüks Tema (Pro)", "Siyah & şampanya altını ultra lüks VIP görünüm", true, FeatureLaunchAction.OPEN_SETTINGS, ProFeatureKey.PREMIUM_PALETTES),
+        FeatureCatalogEntry(228, "Tema & Kişiselleştirme", "Cam Çerçeveli Lüks Üst Panel", "Ana ekranda elmas emblem ve canlı oturum rozetli başlık", false, FeatureLaunchAction.OPEN_SCANNER),
+        FeatureCatalogEntry(229, "Tema & Kişiselleştirme", "Modern WebView Komut Çubuğu", "TA monogramlı üst bar ve buzlu hızlı işlem çubuğu", false, FeatureLaunchAction.OPEN_SCANNER),
+        FeatureCatalogEntry(230, "Tema & Kişiselleştirme", "VIP PRO / FREE Başlık Rozeti", "Aktif üyelik durumunu üst panelde şık şekilde gösterir", false, FeatureLaunchAction.OPEN_PAYWALL),
+        FeatureCatalogEntry(231, "Takipçi Kazanma", "Zirve Saat İçerik Stratejisi Bağlantısı", "Isı haritasından en verimli paylaşım saatini yakala", true, FeatureLaunchAction.OPEN_ANALYTICS_HUB, ProFeatureKey.ADVANCED_ANALYTICS),
+        FeatureCatalogEntry(232, "Takipçi Kazanma", "Bio Dönüşüm Testi Kısayolu", "Profil ziyaretçisini takipçiye çeviren canlı bio önizleme", false, FeatureLaunchAction.OPEN_STUDIO_BIO_PREVIEW),
+        FeatureCatalogEntry(233, "Takipçi Kazanma", "9'lu Vitrin Estetik Düzeni", "Yeni ziyaretçilerde güven oluşturan 3×3 grid planlayıcı", false, FeatureLaunchAction.OPEN_STUDIO_GRID),
+        FeatureCatalogEntry(234, "Takipçi Kazanma", "Etkileşimli Çekiliş Büyüme Aracı", "Adil çekiliş ile yorum ve paylaşım artışını ölç", false, FeatureLaunchAction.OPEN_STUDIO_GIVEAWAY),
+        FeatureCatalogEntry(235, "Google Play & Gizlilik", "Botsuz & Şifresiz Organik Büyüme", "Takipçi havuzu/bot olmadan %100 Play uyumlu mimari", false, FeatureLaunchAction.OPEN_DATA_SAFETY),
+
+        // 13. v7.0 HD Medya İndirici Motoru v2 & Arşiv Uzman Araçları (236-255)
+        FeatureCatalogEntry(236, "Medya İndirici", "Shortcode → Media ID API Çözücü", "Gönderi, Reels ve hikaye linklerinden gerçek HD kaynak çeker", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(237, "Medya İndirici", "Blob Video Bypass Motoru", "Şifreli blob akışları yerine doğrudan ilerleyici MP4 bulur", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(238, "Medya İndirici", "Çoklu Karusel Slayt Yakalama", "Tek gönderideki tüm fotoğraf ve video slaytlarını listeler", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(239, "Medya İndirici", "Gömülü JSON & Ağ Kaynak Tarayıcı", "API sınırlamalarında bile sayfa içinden MP4 kaynağı yakalar", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(240, "Medya İndirici", "Otomatik Link Aç & Yakala", "Yapıştırılan Reels/gönderi linki yüklenince medyayı otomatik açar", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(241, "Medya İndirici", "Akıllı Pano Bağlantı Algılayıcı", "Panodaki https:// linklerini tek dokunuşla yapıştırmayı önerir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(242, "Medya İndirici", "Takip Kodu (?igsh / ?utm) Temizleyici", "Instagram bağlantılarındaki gereksiz izleme parametrelerini siler", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(243, "Medya İndirici", "Yönlendirme-Güvenli Çerez Motoru", "Çoklu CDN yönlendirmelerinde oturum çerezini güvenle yönetir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(244, "Medya İndirici", "HTML Giriş Duvarı & 0-Bayt Koruması", "Bozuk veya giriş sayfası yanıtlarını galeriye kaydetmeden engeller", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(245, "Medya İndirici", "Magic-Byte Dosya Format Algılama", "JPEG/PNG/WebP/MP4/WebM uzantısını dosya içeriğinden doğrular", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(246, "Medya İndirici", "Video Kapak (Poster) Önizleme", "Yakalanan ve arşivlenen videolarda yüksek çözünürlüklü kapak gösterir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(247, "Medya İndirici", "Çözünürlük & Kaynak Rozetleri", "Her medya kartında API HD / GQL / Ağ kaynağı ve boyut bilgisi", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(248, "Medya İndirici", "Hata Nedeni & Tekrar Dene Akışı", "Başarısız indirmelerde net sebep ve tek tıkla yeniden deneme", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(249, "Medya İndirici", "Arşiv İçi Dosya & @Hesap Arama", "İndirilenler kasasında anlık metin filtreleme", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(250, "Medya İndirici", "Arşiv Sıralama (Yeni / Boyut / Ad)", "Kayıtlı fotoğraf ve videoları 3 farklı kritere göre sırala", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(251, "Medya İndirici", "Eksik / Silinmiş Dosya Temizleyici", "Galeriden silinen kayıtları tarayıp arşivden otomatik kaldırır", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(252, "Medya İndirici", "Arşivden Kaynak Linki Kopyala", "İndirilen herhangi bir medyanın orijinal URL'sini tek tıkla kopyala", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(253, "Medya İndirici", "Tüm Arşivi Güvenli Temizleme", "Onay pencereli toplu medya kasası sıfırlama", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(254, "Medya İndirici", "Canlı Oturum & İzin Sağlığı Şeridi", "Instagram oturum durumu ve izinsiz MediaStore bilgisini gösterir", false, FeatureLaunchAction.OPEN_MEDIA),
+        FeatureCatalogEntry(255, "Medya İndirici", "Kalıcı API 24-28 Depolama Yolu", "Eski Android sürümlerinde önbellek silinse de kaybolmayan kayıt", false, FeatureLaunchAction.OPEN_MEDIA)
     )
+
+    val entries: List<FeatureCatalogEntry> by lazy(LazyThreadSafetyMode.NONE) {
+        baseEntries + FeatureCatalogV8Data.entries
+    }
+
+    val freeCount: Int by lazy(LazyThreadSafetyMode.NONE) {
+        entries.count { !it.isPro }
+    }
+
+    val proCount: Int by lazy(LazyThreadSafetyMode.NONE) {
+        entries.count { it.isPro }
+    }
+
+    /**
+     * Precomputed lowercase Turkish search tokens for zero-allocation filtering across 360+ features.
+     */
+    private val searchIndex: Map<Int, String> by lazy(LazyThreadSafetyMode.NONE) {
+        val tr = java.util.Locale.forLanguageTag("tr-TR")
+        entries.associate { e ->
+            e.id to "${e.title} ${e.description} ${e.category}".lowercase(tr)
+        }
+    }
+
+    fun filterFast(query: String, category: String, tier: String): List<FeatureCatalogEntry> {
+        val q = query.trim().lowercase(java.util.Locale.forLanguageTag("tr-TR"))
+        return entries.filter { entry ->
+            (category == "Tümü" || entry.category == category) &&
+                when (tier) {
+                    "Ücretsiz" -> !entry.isPro
+                    "Pro" -> entry.isPro
+                    else -> true
+                } &&
+                (q.isEmpty() || searchIndex[entry.id]?.contains(q) == true)
+        }
+    }
 }

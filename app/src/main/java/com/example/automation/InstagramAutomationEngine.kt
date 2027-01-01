@@ -92,14 +92,19 @@ object InstagramAutomationEngine {
             AutomationMode.STORIES -> "STORIES"
             AutomationMode.COMBO -> "COMBO_STORIES"
             AutomationMode.PROFILE_FOLLOW -> "PROFILE_FOLLOW"
+            AutomationMode.REELS -> "REELS"
+            AutomationMode.EXPLORE -> "EXPLORE"
         }
         val targetListStr = if (settings.followTarget == ProfileFollowTarget.FOLLOWING) "following" else "followers"
         val cleanTargetUser = settings.targetUsername.trim().removePrefix("@").lowercase(Locale.ROOT)
+        val cleanHashtag = settings.targetHashtag.trim().removePrefix("#").lowercase(Locale.ROOT)
         val remainingDaily = (settings.dailyLimit - dailyActionsUsed).coerceAtLeast(0)
         val totalSessionTarget = minOf(settings.sessionLimit, remainingDaily + initialLikes)
         val comboStoriesTarget = maxOf(1, (totalSessionTarget + 1) / 2)
         val minMs = settings.minDelaySec.coerceAtLeast(3) * 1000
         val maxMs = settings.maxDelaySec.coerceAtLeast(settings.minDelaySec.coerceAtLeast(3)) * 1000
+        val dwellMs = settings.dwellBeforeLikeSec.coerceIn(1, 15) * 1000
+        val likeProb = settings.likeProbabilityPercent.coerceIn(20, 100)
         val breakEvery = settings.breakEveryN.coerceIn(2, 50)
         val breakDurationMs = settings.breakDurationSec.coerceIn(10, 180) * 1000
 
@@ -124,12 +129,15 @@ object InstagramAutomationEngine {
                 mode: "$modeStr",
                 followTarget: "$targetListStr",
                 targetUsername: "$cleanTargetUser",
+                targetHashtag: "$cleanHashtag",
                 sessionLimit: $totalSessionTarget,
                 comboStoriesTarget: $comboStoriesTarget,
                 dailyLimit: ${settings.dailyLimit},
                 dailyUsedStart: $dailyActionsUsed,
                 minDelayMs: $minMs,
                 maxDelayMs: $maxMs,
+                dwellMs: $dwellMs,
+                likeProb: $likeProb,
                 autoBreakEnabled: ${settings.autoBreakEnabled},
                 breakEveryN: $breakEvery,
                 breakDurationMs: $breakDurationMs,
@@ -787,6 +795,128 @@ object InstagramAutomationEngine {
                 scheduleNext(2600, "Liste aşağı kaydırılıyor…");
               };
 
+              // ---- REELS AUTO-WATCH & LIKE ----
+              const runReelsStep = () => {
+                const videos = Array.from(document.querySelectorAll("video")).filter(isVisible);
+                const viewportCenter = window.innerHeight / 2;
+                let activeVideo = null;
+                let bestDist = Infinity;
+                for (const v of videos) {
+                  const r = v.getBoundingClientRect();
+                  const dist = Math.abs((r.top + r.bottom) / 2 - viewportCenter);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    activeVideo = v;
+                  }
+                }
+                const scope = activeVideo ? (activeVideo.closest("article, section") || activeVideo.parentElement?.parentElement?.parentElement || document) : document;
+                const author = getFeedAuthor(scope);
+                const srcKey = (activeVideo?.currentSrc || activeVideo?.getAttribute("src") || "") + "_" + Math.round(window.scrollY / 300);
+                if (state.seenKeys.has(srcKey)) {
+                  window.scrollBy({ top: Math.max(520, window.innerHeight * 0.85), behavior: "smooth" });
+                  scheduleNext(Math.max(2400, Math.min(4500, CONFIG.dwellMs)), "Sonraki Reels'e geçiliyor…");
+                  return;
+                }
+                if (CONFIG.skipWhitelisted && author && CONFIG.whitelist.has(author)) {
+                  state.seenKeys.add(srcKey);
+                  state.skipped += 1;
+                  emit("SKIPPED_WHITELIST", author, "Beyaz listede olduğu için Reels atlandı.");
+                  window.scrollBy({ top: Math.max(520, window.innerHeight * 0.85), behavior: "smooth" });
+                  scheduleNext(2200, "Sonraki Reels yükleniyor…");
+                  return;
+                }
+                if (CONFIG.likeProb < 100 && Math.random() * 100 > CONFIG.likeProb) {
+                  state.seenKeys.add(srcKey);
+                  state.skipped += 1;
+                  emit("INFO", author || "reels", "Doğal atlama oranı gereği bu Reels izlenip geçildi.");
+                  window.scrollBy({ top: Math.max(520, window.innerHeight * 0.85), behavior: "smooth" });
+                  scheduleNext(Math.max(2800, CONFIG.dwellMs), "Doğal akış: sonraki Reels…");
+                  return;
+                }
+                const { likeBtn, unlikeBtn } = findLikeControlInRoot(scope);
+                if (unlikeBtn && !likeBtn) {
+                  state.seenKeys.add(srcKey);
+                  window.scrollBy({ top: Math.max(520, window.innerHeight * 0.85), behavior: "smooth" });
+                  scheduleNext(2400, "Bu Reels zaten beğenilmiş, ilerleniyor…");
+                  return;
+                }
+                if (likeBtn) {
+                  emit("INFO", author || "reels", "Reels izleniyor (" + Math.round(CONFIG.dwellMs / 1000) + " sn)…");
+                  state.verifyTimer = setTimeout(() => {
+                    if (!state.running || state.paused) return;
+                    triggerLikeClick(likeBtn, "FEED", author || "reels", srcKey, () => {
+                      setTimeout(() => window.scrollBy({ top: Math.max(540, window.innerHeight * 0.88), behavior: "smooth" }), 500);
+                      scheduleWithBreakCheck("Sonraki Reels izlenecek…");
+                    });
+                  }, CONFIG.dwellMs);
+                  return;
+                }
+                window.scrollBy({ top: Math.max(520, window.innerHeight * 0.85), behavior: "smooth" });
+                scheduleNext(3000, "Reels beğenme düğmesi aranıyor…");
+              };
+
+              // ---- EXPLORE / HASHTAG AUTO-LIKE ----
+              const runExploreStep = () => {
+                const dialog = getFollowDialog();
+                if (dialog) {
+                  const author = getFeedAuthor(dialog);
+                  const postKey = location.pathname + "|" + (author || "explore");
+                  if (state.seenKeys.has(postKey)) {
+                    const nextBtn = findStoryNextButton();
+                    if (nextBtn) activateElement(nextBtn, false);
+                    else {
+                      const closeBtn = Array.from(dialog.querySelectorAll('svg[aria-label], button[aria-label]'))
+                        .find(n => {
+                          const l = normalize(n.getAttribute("aria-label") || "");
+                          return l === "close" || l === "kapat";
+                        });
+                      if (closeBtn) activateElement(findClickableButton(closeBtn) || closeBtn, false);
+                    }
+                    scheduleNext(2600, "Sonraki keşfet gönderisi…");
+                    return;
+                  }
+                  if (CONFIG.likeProb < 100 && Math.random() * 100 > CONFIG.likeProb) {
+                    state.seenKeys.add(postKey);
+                    state.skipped += 1;
+                    emit("INFO", author || "kesfet", "Doğal atlama oranı: gönderi geçildi.");
+                    const nextBtn = findStoryNextButton();
+                    if (nextBtn) activateElement(nextBtn, false);
+                    scheduleNext(2600, "Sonraki gönderiye geçiliyor…");
+                    return;
+                  }
+                  const { likeBtn, unlikeBtn } = findLikeControlInRoot(dialog);
+                  if (unlikeBtn && !likeBtn) {
+                    state.seenKeys.add(postKey);
+                    const nextBtn = findStoryNextButton();
+                    if (nextBtn) activateElement(nextBtn, false);
+                    scheduleNext(2200, "Zaten beğenilmiş, ilerleniyor…");
+                    return;
+                  }
+                  if (likeBtn) {
+                    state.verifyTimer = setTimeout(() => {
+                      if (!state.running || state.paused) return;
+                      triggerLikeClick(likeBtn, "FEED", author || "kesfet", postKey, () => {
+                        const nextBtn = findStoryNextButton();
+                        setTimeout(() => { if (state.running && !state.paused && nextBtn) activateElement(nextBtn, false); }, 700);
+                        scheduleWithBreakCheck("Sonraki keşfet gönderisi…");
+                      });
+                    }, Math.min(CONFIG.dwellMs, 5000));
+                    return;
+                  }
+                }
+                const postLinks = Array.from(document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]')).filter(isVisible);
+                for (const a of postLinks) {
+                  const href = a.getAttribute("href") || "";
+                  if (href && !state.seenKeys.has(href)) {
+                    a.scrollIntoView({ behavior: "smooth", block: "center" });
+                    setTimeout(() => { if (state.running && !state.paused) activateElement(a, true); }, 300);
+                    scheduleNext(2800, "Gönderi açılıyor…");
+                    return;
+                  }
+                }
+                runFeedStep();
+              };
+
               const step = () => {
                 if (!state.running || state.paused) return;
                 if (checkBlocked()) return;
@@ -799,6 +929,10 @@ object InstagramAutomationEngine {
                   runStoryStep();
                 } else if (CONFIG.mode === "PROFILE_FOLLOW") {
                   runProfileFollowStep();
+                } else if (CONFIG.mode === "REELS") {
+                  runReelsStep();
+                } else if (CONFIG.mode === "EXPLORE") {
+                  runExploreStep();
                 } else {
                   runFeedStep();
                 }
@@ -840,7 +974,11 @@ object InstagramAutomationEngine {
                   ? "Kombine mod başlatıldı (1/2: Hikayeler)."
                   : CONFIG.mode === "PROFILE_FOLLOW"
                     ? "Profil otomatik takip başlatıldı."
-                    : "Ana sayfa beğenme başlatıldı.";
+                    : CONFIG.mode === "REELS"
+                      ? "Reels izle & beğen başlatıldı."
+                      : CONFIG.mode === "EXPLORE"
+                        ? (CONFIG.targetHashtag ? "#" + CONFIG.targetHashtag + " keşfet beğenme başlatıldı." : "Keşfet beğenme başlatıldı.")
+                        : "Ana sayfa beğenme başlatıldı.";
               emit("INFO", "", startMsg);
               step();
             })();
@@ -904,4 +1042,355 @@ object InstagramAutomationEngine {
     const val PAUSE_JS = "try { window.__taAuto?.pause(); } catch (_) {}"
     const val RESUME_JS = "try { window.__taAuto?.resume(); } catch (_) {}"
     const val STOP_JS = "try { window.__taAuto?.stop(false); } catch (_) {}"
+
+    /**
+     * Origin-locked v7.0 4-stage async media extractor supporting:
+     * 1) Same-origin /api/v1/media/{id}/info/ (shortcode -> numeric media ID, carousel, progressive MP4)
+     * 2) Embedded <script type="application/json"> & Performance resource scanner
+     * 3) DOM <video> / <img> / og:video / og:image with poster association
+     * 4) Smart deduplication, resolution ranking, and diagnostic hints
+     */
+    fun buildExtractCurrentMediaJs(): String {
+        return """
+            (() => {
+              const allowedHosts = ["www.instagram.com", "instagram.com", "m.instagram.com"];
+              if (!allowedHosts.includes(location.hostname) || !window.TakipAnalizBridge) return "not_ready";
+
+              const emit = (items, diagnostic, pageType, blobSeen) => {
+                try {
+                  window.TakipAnalizBridge.onMediaDetected(JSON.stringify({
+                    items: items.slice(0, 40),
+                    diagnostic: diagnostic || "",
+                    pageType: pageType || "page",
+                    blobVideoSeen: !!blobSeen
+                  }));
+                } catch (_) {}
+              };
+
+              (async () => {
+                const results = [];
+                const seenKeys = new Set();
+                let blobVideoSeen = false;
+                const path = location.pathname || "";
+                const pageType = /\/reel(s)?\//i.test(path) ? "reel"
+                  : /\/stories\//i.test(path) ? "story"
+                  : /\/p\//i.test(path) ? "post"
+                  : /\/tv\//i.test(path) ? "tv"
+                  : "feed";
+
+                const unescapeUrl = (raw) => {
+                  if (!raw || typeof raw !== "string") return "";
+                  return raw
+                    .replace(/\\u0026/gi, "&")
+                    .replace(/\\\//g, "/")
+                    .replace(/&amp;/g, "&")
+                    .trim();
+                };
+
+                const normalizeDedupKey = (url) => {
+                  try {
+                    const u = new URL(url);
+                    return u.pathname;
+                  } catch (_) {
+                    return url.split("?")[0];
+                  }
+                };
+
+                const getCookie = (name) => {
+                  const m = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"));
+                  return m ? decodeURIComponent(m[1]) : "";
+                };
+
+                const shortcodeToMediaId = (code) => {
+                  try {
+                    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+                    let id = 0n;
+                    for (const ch of code) {
+                      const idx = alphabet.indexOf(ch);
+                      if (idx < 0) return null;
+                      id = id * 64n + BigInt(idx);
+                    }
+                    return id.toString();
+                  } catch (_) {
+                    return null;
+                  }
+                };
+
+                const pickBestSrcset = (srcset) => {
+                  if (!srcset) return "";
+                  let bestUrl = "";
+                  let bestW = -1;
+                  for (const part of String(srcset).split(",")) {
+                    const tokens = part.trim().split(/\s+/);
+                    const url = tokens[0];
+                    if (!url || !url.startsWith("http")) continue;
+                    const wMatch = (tokens[1] || "").match(/(\d+)w/);
+                    const w = wMatch ? parseInt(wMatch[1], 10) : 0;
+                    if (w >= bestW) {
+                      bestW = w;
+                      bestUrl = url;
+                    }
+                  }
+                  return bestUrl;
+                };
+
+                const guessAuthor = () => {
+                  const sm = /^\/stories\/([A-Za-z0-9._]{1,30})\//i.exec(path);
+                  if (sm) return sm[1];
+                  const headerLink = document.querySelector('article header a[href^="/"], main header a[href^="/"]');
+                  const href = headerLink?.getAttribute("href") || "";
+                  const am = /^\/([A-Za-z0-9._]{1,30})\/?/.exec(href.split("?")[0]);
+                  return am ? am[1] : "";
+                };
+
+                let defaultAuthor = guessAuthor();
+
+                const pushItem = (rawUrl, type, width, height, caption, author, posterUrl, sourceLabel) => {
+                  const clean = unescapeUrl(rawUrl);
+                  if (!clean) return;
+                  if (clean.startsWith("blob:")) {
+                    if (type === "VIDEO") blobVideoSeen = true;
+                    return;
+                  }
+                  if (clean.startsWith("data:")) return;
+                  if (!clean.startsWith("http://") && !clean.startsWith("https://")) return;
+                  // Skip DASH audio-only chunks or tiny sprite assets
+                  if (/bytestart=|byteend=/i.test(clean) && type === "VIDEO") return;
+                  if (/static\.cdninstagram\.com\/rsrc\.php|emoji|favicon/i.test(clean)) return;
+
+                  const key = type + ":" + normalizeDedupKey(clean);
+                  if (seenKeys.has(key)) return;
+                  seenKeys.add(key);
+
+                  results.push({
+                    url: clean,
+                    type: type,
+                    author: (author || defaultAuthor || "").slice(0, 32),
+                    width: Math.round(width || 0),
+                    height: Math.round(height || 0),
+                    caption: String(caption || "").slice(0, 120),
+                    posterUrl: unescapeUrl(posterUrl || ""),
+                    sourceLabel: sourceLabel || ""
+                  });
+                };
+
+                const extractFromApiItem = (item, labelPrefix) => {
+                  if (!item || typeof item !== "object") return;
+                  const itemAuthor = item.user?.username || defaultAuthor;
+                  if (itemAuthor && !defaultAuthor) defaultAuthor = itemAuthor;
+                  const caption = item.caption?.text || item.accessibility_caption || "";
+
+                  if (Array.isArray(item.carousel_media) && item.carousel_media.length > 0) {
+                    item.carousel_media.forEach((slide, idx) => {
+                      extractFromApiItem(slide, labelPrefix + " #" + (idx + 1));
+                    });
+                    return;
+                  }
+
+                  const imgCandidates = item.image_versions2?.candidates;
+                  const bestImg = Array.isArray(imgCandidates) && imgCandidates.length > 0
+                    ? imgCandidates.slice().sort((a, b) => ((b.width || 0) * (b.height || 0)) - ((a.width || 0) * (a.height || 0)))[0]
+                    : null;
+
+                  const vidVersions = item.video_versions;
+                  if (Array.isArray(vidVersions) && vidVersions.length > 0) {
+                    const bestVid = vidVersions.slice().sort((a, b) => ((b.width || 0) * (b.height || 0)) - ((a.width || 0) * (a.height || 0)))[0];
+                    if (bestVid?.url) {
+                      pushItem(
+                        bestVid.url,
+                        "VIDEO",
+                        bestVid.width || item.original_width || 1080,
+                        bestVid.height || item.original_height || 1920,
+                        caption || "HD Video",
+                        itemAuthor,
+                        bestImg?.url || "",
+                        labelPrefix + " HD"
+                      );
+                      return;
+                    }
+                  }
+
+                  if (bestImg?.url) {
+                    pushItem(
+                      bestImg.url,
+                      "IMAGE",
+                      bestImg.width || item.original_width || 1080,
+                      bestImg.height || item.original_height || 1080,
+                      caption || "HD Fotoğraf",
+                      itemAuthor,
+                      "",
+                      labelPrefix + " HD"
+                    );
+                  }
+                };
+
+                // Stage 1: Same-origin Instagram Media Info API (uses user's active session cookies)
+                let apiSuccess = false;
+                try {
+                  const csrf = getCookie("csrftoken");
+                  const headers = {
+                    "X-IG-App-ID": "936619743392459",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                  };
+                  if (csrf) headers["X-CSRFToken"] = csrf;
+
+                  let mediaId = null;
+                  const storyMatch = /^\/stories\/[A-Za-z0-9._]+\/(\d{10,24})/i.exec(path);
+                  const codeMatch = /^\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{5,24})/i.exec(path);
+                  if (storyMatch) {
+                    mediaId = storyMatch[1];
+                  } else if (codeMatch) {
+                    mediaId = shortcodeToMediaId(codeMatch[1]);
+                  }
+
+                  if (mediaId) {
+                    const resp = await fetch("/api/v1/media/" + mediaId + "/info/", {
+                      method: "GET",
+                      headers,
+                      credentials: "include"
+                    });
+                    if (resp.ok) {
+                      const json = await resp.json();
+                      if (Array.isArray(json?.items) && json.items.length > 0) {
+                        json.items.forEach((it) => extractFromApiItem(it, "API"));
+                        apiSuccess = results.length > 0;
+                      }
+                    }
+                  }
+
+                  // Stage 1b: fallback GraphQL/JSON query param for posts/reels
+                  if (!apiSuccess && codeMatch) {
+                    const sep = location.search ? "&" : "?";
+                    const resp2 = await fetch(path + sep + "__a=1&__d=dis", {
+                      method: "GET",
+                      headers,
+                      credentials: "include"
+                    });
+                    if (resp2.ok) {
+                      const data = await resp2.json();
+                      const arr = data?.items || [];
+                      if (Array.isArray(arr) && arr.length > 0) {
+                        arr.forEach((it) => extractFromApiItem(it, "JSON"));
+                        apiSuccess = results.length > 0;
+                      }
+                      const scMedia = data?.graphql?.shortcode_media;
+                      if (!apiSuccess && scMedia) {
+                        const edges = scMedia.edge_sidecar_to_children?.edges || [];
+                        const nodes = edges.length > 0 ? edges.map((e) => e.node) : [scMedia];
+                        nodes.forEach((n, idx) => {
+                          const owner = scMedia.owner?.username || defaultAuthor;
+                          if (n.is_video && n.video_url) {
+                            pushItem(n.video_url, "VIDEO", n.dimensions?.width || 1080, n.dimensions?.height || 1920, "Video", owner, n.display_url || "", "GQL #" + (idx + 1));
+                          } else if (n.display_url) {
+                            pushItem(n.display_url, "IMAGE", n.dimensions?.width || 1080, n.dimensions?.height || 1080, "Fotoğraf", owner, "", "GQL #" + (idx + 1));
+                          }
+                        });
+                        apiSuccess = results.length > 0;
+                      }
+                    }
+                  }
+                } catch (_) {}
+
+                // Stage 2: Embedded JSON scripts (works even when API is rate-limited)
+                if (!apiSuccess) {
+                  try {
+                    const scripts = Array.from(document.querySelectorAll('script[type="application/json"]'));
+                    for (const sc of scripts) {
+                      const txt = sc.textContent || "";
+                      if (txt.length < 200 || (!txt.includes("video_versions") && !txt.includes("video_url") && !txt.includes("image_versions2"))) continue;
+                      const vidRegex = /"url":"(https:[^"]+?\.mp4[^"]*)"/gi;
+                      let vm;
+                      let foundV = 0;
+                      while ((vm = vidRegex.exec(txt)) !== null && foundV < 8) {
+                        pushItem(vm[1], "VIDEO", 1080, 1920, "Gömülü Video", defaultAuthor, "", "JSON Video");
+                        foundV++;
+                      }
+                      const vidUrlRegex = /"video_url":"(https:[^"]+)"/gi;
+                      while ((vm = vidUrlRegex.exec(txt)) !== null && foundV < 12) {
+                        pushItem(vm[1], "VIDEO", 1080, 1920, "Gömülü Video", defaultAuthor, "", "JSON Video");
+                        foundV++;
+                      }
+                    }
+                  } catch (_) {}
+                }
+
+                // Stage 2b: Performance resource timing entries for loaded progressive MP4s
+                try {
+                  const entries = performance.getEntriesByType("resource") || [];
+                  for (const e of entries) {
+                    const name = String(e.name || "");
+                    if ((name.includes("cdninstagram.com") || name.includes("fbcdn.net")) && name.includes(".mp4") && !/bytestart=|byteend=/i.test(name)) {
+                      pushItem(name, "VIDEO", 1080, 1920, "Akış Videosu", defaultAuthor, "", "Ağ");
+                    }
+                  }
+                } catch (_) {}
+
+                // Stage 3: Visible DOM <video>, <img>, and OG tags (always supplement or fallback)
+                const videos = Array.from(document.querySelectorAll("video"));
+                for (const v of videos) {
+                  const poster = v.getAttribute("poster") || "";
+                  const vUrl = v.currentSrc || v.getAttribute("src") || "";
+                  if (vUrl.startsWith("blob:")) blobVideoSeen = true;
+                  if (vUrl) pushItem(vUrl, "VIDEO", v.videoWidth || 1080, v.videoHeight || 1920, "Video", defaultAuthor, poster, "Sayfa");
+                  const sources = Array.from(v.querySelectorAll("source[src]"));
+                  for (const s of sources) {
+                    pushItem(s.getAttribute("src"), "VIDEO", v.videoWidth || 1080, v.videoHeight || 1920, "Video", defaultAuthor, poster, "Kaynak");
+                  }
+                  if (poster && results.every((r) => r.posterUrl !== unescapeUrl(poster))) {
+                    pushItem(poster, "IMAGE", v.videoWidth || 720, v.videoHeight || 1280, "Video Kapağı", defaultAuthor, "", "Kapak");
+                  }
+                }
+
+                if (!apiSuccess || results.length < 2) {
+                  const imgs = Array.from(document.querySelectorAll("img"));
+                  for (const img of imgs) {
+                    const r = img.getBoundingClientRect();
+                    const natW = img.naturalWidth || r.width || 0;
+                    const natH = img.naturalHeight || r.height || 0;
+                    if (r.width < 140 && r.height < 140 && natW < 320) continue;
+                    const best = pickBestSrcset(img.getAttribute("srcset")) || img.currentSrc || img.getAttribute("src") || "";
+                    const alt = img.getAttribute("alt") || "";
+                    if (/profile pic|profil resmi/i.test(alt) && natW < 400) continue;
+                    pushItem(best, "IMAGE", natW, natH, alt, defaultAuthor, "", "Görsel");
+                  }
+                }
+
+                const ogVid = document.querySelector('meta[property="og:video"]')?.getAttribute("content");
+                if (ogVid) pushItem(ogVid, "VIDEO", 1080, 1920, "OG Video", defaultAuthor, "", "OG");
+                const ogImg = document.querySelector('meta[property="og:image"]')?.getAttribute("content");
+                if (ogImg && !apiSuccess) pushItem(ogImg, "IMAGE", 1080, 1080, "OG Görsel", defaultAuthor, "", "OG");
+
+                // Prioritize VIDEO first, then highest pixel area
+                results.sort((a, b) => {
+                  if (a.type !== b.type) return a.type === "VIDEO" ? -1 : 1;
+                  return ((b.width * b.height) - (a.width * a.height));
+                });
+
+                let diag = "";
+                if (results.length === 0) {
+                  if (!getCookie("ds_user_id")) {
+                    diag = "Instagram hesabınıza giriş yapmanız gerekiyor. Giriş yaptıktan sonra tekrar deneyin.";
+                  } else if (blobVideoSeen) {
+                    diag = "Video şifreli akış (blob) olarak bulundu. Lütfen gönderiyi doğrudan /p/ veya /reel/ sayfasında açıp tekrar deneyin.";
+                  } else {
+                    diag = "Bu sayfada indirilebilir medya bulunamadı. Bir gönderi, Reels veya hikaye açıp tekrar yakalayın.";
+                  }
+                } else {
+                  const vidCount = results.filter((x) => x.type === "VIDEO").length;
+                  const imgCount = results.length - vidCount;
+                  diag = (apiSuccess ? "HD kaynak çözüldü: " : "Sayfadan yakalandı: ") +
+                    (vidCount > 0 ? vidCount + " video" : "") +
+                    (vidCount > 0 && imgCount > 0 ? ", " : "") +
+                    (imgCount > 0 ? imgCount + " fotoğraf" : "");
+                }
+
+                emit(results, diag, pageType, blobVideoSeen);
+              })().catch((e) => {
+                emit([], "Medya taraması sırasında hata: " + (e?.message || "bilinmeyen hata"), "error", false);
+              });
+              return "started";
+            })();
+        """.trimIndent()
+    }
 }
